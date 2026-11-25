@@ -1,8 +1,8 @@
 # Simulador de buses (datos de prueba)
 
-Simulador en Node.js y TypeScript para generar recorridos ficticios de buses universitarios sobre rutas GeoJSON (`LineString`) dentro del área metropolitana de Bucaramanga, con paradas y tiempos de espera configurables.
+Simulador en Node.js y TypeScript para generar recorridos ficticios de buses universitarios sobre rutas GeoJSON (`LineString`) dentro del área metropolitana de Bucaramanga, con paradas, tiempos de espera y cliente de carga WebSocket alineados con `02_Documentacion/API.md`.
 
-> **Aviso sobre los datos:** Todos los recorridos, coordenadas, nombres de paradas, placas (`TST-001`, `TST-002`, `TST-003`) y tiempos de `datos/` **son inventados** exclusivamente para desarrollo y pruebas. No representan rutas oficiales, ubicaciones reales ni información de personas reales.
+> **Aviso sobre los datos:** Todos los recorridos, coordenadas, nombres de paradas, placas (`TST-001`, `TST-002`, `TST-003`), cuentas de prueba y tiempos de `datos/` **son inventados** exclusivamente para desarrollo y pruebas. No representan rutas oficiales, ubicaciones reales ni información de personas reales.
 
 ## Requisitos
 
@@ -26,7 +26,7 @@ cp .env.example .env
 
 ### 1. Modo consola (sin backend)
 
-Imprime las posiciones simuladas en la salida estándar:
+Imprime las posiciones simuladas en la salida estándar sin requerir conexión ni credenciales:
 
 ```bash
 # Corrida continua cada 3 segundos (3 buses por defecto)
@@ -36,34 +36,43 @@ npm start
 npm start -- --modo consola --buses 2 --pasos 5 --intervalo 1000 --velocidad 40
 ```
 
-### 2. Modo HTTP
+### 2. Modo HTTP (contrato API v1)
 
-Envía cada actualización mediante HTTP (`POST` por defecto) a un endpoint configurable:
+Autentica con cuenta `BUS` (`POST /api/v1/auth/login`), refresca automáticamente el token (`POST /api/v1/auth/refresh`), inicia el viaje al arrancar (`POST /api/v1/trips/start`), envía posiciones individuales (`POST /api/v1/trips/:tripId/positions`) o en lote (`POST /api/v1/trips/:tripId/positions/batch`, de `1` a `200`) y cierra el viaje al terminar (`POST /api/v1/trips/:tripId/end`):
 
 ```bash
+# Envío individual en cada ciclo
 npm start -- --modo http \
   --url http://localhost:3000 \
-  --endpoint /api/v1/buses/{busId}/posicion \
-  --metodo POST \
-  --token "<tu-token-de-prueba>"
+  --buses 1 \
+  --email bus.prueba@universidad.invalid \
+  --password "<clave-prueba>"
+
+# Envío por lotes de 10 posiciones (con vaciado automático del remanente al salir)
+npm start -- --modo http \
+  --url http://localhost:3000 \
+  --buses 1 \
+  --lote 10 \
+  --email bus.prueba@universidad.invalid \
+  --password "<clave-prueba>"
 ```
 
-En `--endpoint` se pueden usar los marcadores `{busId}`, `{placa}` y `{rutaId}`.
+### 3. Modo WebSocket (contrato `/ws`)
 
-### 3. Modo WebSocket
-
-Envía mensajes JSON `{ "type": "<tipo>", "data": { ... } }` sobre WebSocket estándar (`ws`) autenticando con cabecera `Authorization: Bearer <token>`:
+Autentica por REST (`POST /api/v1/auth/login`), inicia el viaje (`POST /api/v1/trips/start`), abre `/ws` con `Authorization: Bearer <accessToken>`, envía posiciones con trama `bus.position` (`clientPointId` único, `tripId`, `speedMps`, `headingDeg`, `accuracyMeters`, `recordedAt`, `source: "PHONE"`), renueva sesiones abiertas enviando `auth.refresh` cuando el token caduca y cierra el viaje al terminar:
 
 ```bash
 npm start -- --modo ws \
+  --url http://localhost:3000 \
   --ws-url ws://localhost:3000/ws \
-  --ws-tipo bus.posicion \
-  --token "<tu-token-de-prueba>"
+  --buses 1 \
+  --email bus.prueba@universidad.invalid \
+  --password "<clave-prueba>"
 ```
 
-> Los adaptadores de salida (`src/adaptadores/http.ts` y `src/adaptadores/websocket.ts`) están aislados tras la interfaz `AdaptadorTransporte` (`src/adaptadores/tipos.ts`) para ajustar fácilmente la ruta, cabeceras y estructura del cuerpo al contrato definitivo del backend.
+Si ya dispones de un viaje iniciado y token válido, puedes pasar `--token "<jwt>" --trip-id "<uuid>"`.
 
-## Parámetros CLI y variables de entorno
+## Parámetros CLI y variables de entorno del simulador
 
 | Flag CLI | Variable de entorno | Valor por defecto | Descripción |
 | --- | --- | --- | --- |
@@ -73,26 +82,31 @@ npm start -- --modo ws \
 | `--buses` | `SIMULADOR_BUSES` | `3` | Cantidad de buses a simular. |
 | `--pasos` | `SIMULADOR_PASOS` | _(continuo)_ | Número máximo de ciclos antes de terminar. |
 | `--datos` | `SIMULADOR_RUTA_DATOS` | `./datos` | Carpeta con archivos `.geojson` y `buses.json`. |
-| `--url` | `SIMULADOR_URL_BASE` | `http://localhost:3000` | URL base del backend en modo `http`. |
-| `--endpoint` | `SIMULADOR_ENDPOINT_POSICION` | `/api/v1/buses/{busId}/posicion` | Ruta del endpoint en modo `http`. |
-| `--metodo` | `SIMULADOR_METODO_HTTP` | `POST` | Método HTTP (`POST`, `PUT` o `PATCH`). |
+| `--url` | `SIMULADOR_URL_BASE` | `http://localhost:3000` | URL base del backend HTTP. |
 | `--ws-url` | `SIMULADOR_WS_URL` | `ws://localhost:3000/ws` | URL del servidor WebSocket en modo `ws`. |
-| `--ws-tipo` | `SIMULADOR_WS_TIPO_MENSAJE` | `bus.posicion` | Campo `type` del mensaje JSON en modo `ws`. |
-| `--token` | `SIMULADOR_TOKEN` | _(vacío)_ | Token Bearer para modos `http` y `ws`. |
+| `--email` | `SIMULADOR_BUS_EMAIL` | _(vacío)_ | Correo de cuenta `BUS` para `/api/v1/auth/login`. |
+| `--password` | `SIMULADOR_BUS_PASSWORD` | _(vacío)_ | Contraseña de cuenta `BUS` para `/api/v1/auth/login`. |
+| `--token` | `SIMULADOR_TOKEN` | _(vacío)_ | Token de acceso opcional si no se usa login. |
+| `--refresh-token` | `SIMULADOR_REFRESH_TOKEN` | _(vacío)_ | Token de refresco opcional. |
+| `--trip-id` | `SIMULADOR_TRIP_ID` | _(vacío)_ | UUID de viaje activo fijo (omite `/trips/start` y `/trips/:tripId/end`). |
+| `--lote` | `SIMULADOR_HTTP_LOTE` | `1` | Tamaño de lote HTTP (`1` usa `/positions`, `2..200` usa `/positions/batch`). |
+| `--precision` | `SIMULADOR_PRECISION_METROS` | `10` | Valor `accuracyMeters` reportado en las posiciones. |
 
 ## Cliente de carga WebSocket (`CP-RNF-01`)
 
-Incluye el comando `carga` para abrir `N` clientes WebSocket simultáneos con apertura escalonada, token configurable y mensaje de suscripción aislado en `src/carga/protocolo.ts`, midiendo conexiones exitosas/fallidas, desconexiones inesperadas, mensajes por cliente y latencia (`min`, `promedio`, `p50`, `p95`, `p99` y `max`).
+El comando `carga` abre `N` clientes WebSocket escalonados, autentica cada socket con `{ "type": "auth", "data": { "accessToken": "..." } }` esperando `auth.ok`, suscribe las rutas indicadas mediante `{ "type": "route.subscribe", "data": { "routeId": "..." } }` y mide conexiones exitosas/fallidas, desconexiones inesperadas, mensajes por cliente y latencia (`min`, `promedio`, `p50`, `p95`, `p99` y `max`) sobre eventos `bus.position.updated` usando `data.lastPositionAt`.
 
 ### Prueba rápida sin backend (servidor falso local)
 
-En una terminal, levanta el servidor WebSocket falso que difunde los 3 buses ficticios cada 3 segundos (configurable):
+El servidor falso (`servidor-falso`) implementa los endpoints HTTP (`/auth/login`, `/auth/refresh`, `/trips/start`, `/trips/:tripId/end`, `/positions`, `/positions/batch`) y el protocolo `/ws` (`auth`, `auth.ok`, `auth.refresh`, `route.subscribe`, `bus.position` → `bus.position.ack` y `bus.position.updated`).
+
+Terminal 1 (servidor falso local):
 
 ```bash
 npm run servidor-falso -- --puerto 3000 --intervalo 1000 --token token-ficticio
 ```
 
-En otra terminal, ejecuta el cliente de carga contra ese servidor:
+Terminal 2 (cliente de carga):
 
 ```bash
 npm run carga -- \
@@ -108,10 +122,16 @@ npm run carga -- \
 
 ### Ejemplo para `CP-RNF-01` contra el backend
 
-Terminal 1 (3 buses ficticios enviando posiciones cada 3 segundos):
+Terminal 1 (emisor de posiciones cada 3 segundos):
 
 ```bash
-npm start -- --modo ws --intervalo 3000 --ws-url ws://localhost:3000/ws --token "<token-bus>"
+npm start -- --modo ws \
+  --intervalo 3000 \
+  --buses 1 \
+  --url http://localhost:3000 \
+  --ws-url ws://localhost:3000/ws \
+  --email bus.prueba@universidad.invalid \
+  --password "<clave-bus>"
 ```
 
 Terminal 2 (hasta 500 clientes WebSocket simultáneos):
@@ -121,8 +141,10 @@ npm run carga -- \
   --clientes 500 \
   --duracion 900 \
   --rampa 30 \
+  --url http://localhost:3000 \
   --ws-url ws://localhost:3000/ws \
-  --token "<token-usuario>" \
+  --email usuario.prueba@universidad.invalid \
+  --password "<clave-usuario>" \
   --salida informe-cp-rnf-01.json
 ```
 
@@ -135,12 +157,17 @@ npm run carga -- \
 | `--rampa` | `CARGA_RAMPA_SEGUNDOS` | `5` | Segundos totales para escalonar las aperturas. |
 | `--escalonamiento-ms` | `CARGA_ESCALONAMIENTO_MS` | _(calculado desde `--rampa`)_ | Retardo fijo en ms entre cada apertura de cliente. |
 | `--ws-url` | `CARGA_WS_URL` / `SIMULADOR_WS_URL` | `ws://localhost:3000/ws` | URL WebSocket de destino. |
-| `--token` | `CARGA_TOKEN` / `SIMULADOR_TOKEN` | _(vacío)_ | Token Bearer enviado en `Authorization`. |
-| `--tipo-suscripcion` | `CARGA_TIPO_SUSCRIPCION` | `suscribir` | Campo `type` del mensaje JSON de suscripción por defecto. |
+| `--url` | `CARGA_URL_BASE` / `SIMULADOR_URL_BASE` | `http://localhost:3000` | URL base HTTP si se autentica con `--email`/`--password`. |
+| `--email` | `CARGA_EMAIL` | _(vacío)_ | Correo para obtener `accessToken` vía `/api/v1/auth/login`. |
+| `--password` | `CARGA_PASSWORD` | _(vacío)_ | Contraseña para obtener `accessToken`. |
+| `--token` | `CARGA_TOKEN` / `SIMULADOR_TOKEN` | _(vacío)_ | JWT enviado en el mensaje `auth` al conectar `/ws`. |
+| `--sin-auth` | `CARGA_SIN_AUTH` | `false` | Omite el paso `auth` (solo para servidores sin autenticación). |
+| `--rutas` / `--ruta-id` | `CARGA_RUTAS` | _(rutas de `datos/`)_ | Lista separada por comas de `routeId` a suscribir (máx. 10). |
+| `--tipo-suscripcion` | `CARGA_TIPO_SUSCRIPCION` | `route.subscribe` | Campo `type` del mensaje JSON de suscripción por defecto. |
 | `--suscripcion` | `CARGA_SUSCRIPCION_JSON` | _(vacío)_ | JSON literal personalizado para la suscripción inicial. |
-| `--sin-suscripcion` | `CARGA_SIN_SUSCRIPCION` | `false` | Desactiva el envío de mensaje tras conectar. |
-| `--tipo-evento` | `CARGA_TIPO_EVENTO` | `bus.posicion` | Campo `type` medido para conteo y latencia (`*` acepta cualquiera). |
-| `--timeout-conexion-ms` | `CARGA_TIMEOUT_CONEXION_MS` | `5000` | Tiempo máximo de espera del enlace inicial por cliente. |
+| `--sin-suscripcion` | `CARGA_SIN_SUSCRIPCION` | `false` | Desactiva el envío de suscripción tras `auth.ok`. |
+| `--tipo-evento` | `CARGA_TIPO_EVENTO` | `bus.position.updated` | Campo `type` medido para conteo y latencia (`*` acepta cualquiera). |
+| `--timeout-conexion-ms` | `CARGA_TIMEOUT_CONEXION_MS` | `5000` | Tiempo máximo de espera del enlace + `auth.ok` por cliente. |
 | `--salida` | `CARGA_SALIDA` | _(vacío)_ | Ruta opcional para guardar el informe en JSON. |
 
 ### Parámetros CLI de `servidor-falso`
@@ -149,10 +176,10 @@ npm run carga -- \
 | --- | --- | --- |
 | `--puerto` | `3000` | Puerto TCP de escucha (`0` asigna uno libre). |
 | `--ruta` | `/ws` | Ruta WebSocket aceptada. |
-| `--token` | _(vacío)_ | Si se define, exige `Authorization: Bearer <token>`. |
-| `--intervalo` | `3000` | Intervalo de difusión interna de posiciones en ms. |
+| `--token` | _(vacío)_ | Token fijo adicional aceptado (junto con los emitidos por `/auth/login`). |
+| `--intervalo` | `3000` | Intervalo de difusión interna `bus.position.updated` en ms. |
 | `--buses` | `3` | Cantidad de buses ficticios difundidos internamente. |
-| `--sin-simulador` | `false` | Desactiva el simulador interno y solo retransmite mensajes externos. |
+| `--sin-simulador` | `false` | Desactiva el simulador interno y solo retransmite eventos recibidos. |
 
 ## Compilación y pruebas
 
@@ -164,13 +191,14 @@ npm run build
 npm run start:dist -- --pasos 3 --intervalo 500
 npm run carga:dist -- --clientes 10 --duracion 5
 
-# Ejecutar pruebas unitarias y de integración con Jest
+# Ejecutar pruebas unitarias, de contrato e integración con Jest
 npm test
 ```
 
 Las pruebas verifican:
 - Cálculo de distancia geodésica (Haversine), rumbo, longitud total, interpolación sobre `LineString` y proyección de paradas (`test/geometria.test.ts`).
 - Avance de buses, detenciones con tiempo de espera en paradas, cierre de vueltas, datos ficticios de `datos/` y bucle temporal con reloj simulado y temporizadores de Jest (`test/simulador.test.ts`).
-- Adaptadores de consola, HTTP y WebSocket (`test/adaptadores.test.ts`).
-- Cálculo de percentiles (`p50`, `p95`, `p99`, `max`), recolección de métricas y protocolo configurable de suscripción (`test/cargaMetricas.test.ts`).
-- Flujo completo de carga WebSocket contra `ServidorWsFalso`, rechazo por token inválido, retransmisión desde `AdaptadorWebSocket` y generación segura de informe JSON (`test/cargaIntegracion.test.ts`).
+- Adaptadores de consola, HTTP y WebSocket alineados al contrato (`test/adaptadores.test.ts`).
+- Cálculo de percentiles (`p50`, `p95`, `p99`, `max`), recolección de métricas y protocolo `auth` / `route.subscribe` / `bus.position.updated` (`test/cargaMetricas.test.ts`).
+- Carga WebSocket contra `ServidorWsFalso`, rechazo `4001` por token inválido y exportación JSON segura (`test/cargaIntegracion.test.ts`).
+- Contrato completo contra `ServidorWsFalso`: login `BUS`, refresco automático tras `401`, renovación `auth.refresh` en `/ws`, `trips/start` y `trips/:tripId/end`, posiciones individuales y por lotes (`1..200`), `bus.position` y entrega de `bus.position.updated` (`test/contratoApi.test.ts`).

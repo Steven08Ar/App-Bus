@@ -40,10 +40,10 @@ async function main(): Promise<void> {
     rutaDatos: path.join(directorioRaizSimulador, 'datos'),
   });
 
-  const url = await servidor.iniciar();
-  console.log(`[servidor-falso] Escuchando en ${url}`);
+  await servidor.iniciar();
+  console.log(`[servidor-falso] HTTP en ${servidor.obtenerUrlHttp()} | WS en ${servidor.obtenerUrl()}`);
   console.log(
-    `[servidor-falso] Token requerido: ${token ? 'sí (Bearer configurado)' : 'no'} | Difusión interna: ${sinSimulador ? 'desactivada' : `activa (${cantidadBuses} buses cada ${intervaloMs} ms)`}`,
+    `[servidor-falso] Auth: ${token ? 'requerida (Bearer/auth + login ficticio)' : 'abierta para pruebas'} | Difusión bus.position.updated: ${sinSimulador ? 'desactivada' : `activa (${cantidadBuses} buses cada ${intervaloMs} ms)`}`,
   );
   console.log('[servidor-falso] Presiona Ctrl+C para detener.');
 

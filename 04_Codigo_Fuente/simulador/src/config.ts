@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ConfigSimulador, ModoSalida } from './tipos';
 
-function cargarEnvLocal(rutaArchivo: string): void {
+export function cargarEnvLocal(rutaArchivo: string): void {
   if (!fs.existsSync(rutaArchivo)) {
     return;
   }

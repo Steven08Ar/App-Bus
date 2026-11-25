@@ -1,13 +1,123 @@
-# Plan de pruebas
+# Plan de pruebas detallado
 
-| Tipo | Qué se verifica | Cuándo |
+> Plan maestro de aseguramiento de calidad para **App Bus** (backend único, web, Android e iOS).
+> Los valores marcados como **"según decisión pendiente"** deberán actualizarse en cuanto se cierren las decisiones de producto, arquitectura o revisión legal correspondientes.
+
+---
+
+## 1. Estrategia general y tipos de prueba
+
+| Tipo | Qué se verifica | Entorno y herramientas | Cuándo se ejecuta |
+| --- | --- | --- | --- |
+| `unitaria` | Lógica pura: hash `Argon2`, firma y verificación `Ed25519`, caducidad de QR, validación geográfica, cálculo de llegada estimada y reglas de retención | Jest (Node ≥ 22, TypeScript) sin red ni base de datos externa | En cada cambio de código |
+| `e2e` | Flujos completos HTTP (`/api/v1`) y WebSocket (`/ws`), permisos por rol, persistencia en PostgreSQL + PostGIS, migraciones Drizzle, paginación y purgas | Jest + `supertest` + cliente WebSocket estándar contra PostgreSQL + PostGIS real en Docker (`compose.yaml`) | En cada cambio relevante del backend y antes de cada versión |
+| `manual` | Interfaz nativa Android (Material), iOS (guías de Apple) y web; lector de pantalla, contraste, rotación, permiso local de ubicación, avisos y atribución del mapa | Emuladores, navegadores y dispositivos físicos con datos generados por el simulador | Antes de cada versión y tras cambios de interfaz |
+| `campo` | Comportamiento real de envío GPS en ruta, escaneo QR con mala señal o sin conexión y sincronización posterior en el área metropolitana de Bucaramanga | Teléfonos físicos de prueba con perfil `BUS` y `USUARIO` usando cuentas de prueba sintéticas en recorridos de validación | Antes de publicar en tiendas o producción |
+
+### Reglas transversales de pruebas
+- **Prohibido usar datos reales de personas o buses en pruebas:** toda coordenada, recorrido, correo, nombre o abordaje de prueba debe ser **sintético/inventado** (por ejemplo, coordenadas ficticias en el área metropolitana de Bucaramanga como `{ "lat": 7.1190, "lng": -73.1220 }`, nunca trayectos ni identidades reales).
+- **Convenciones verificadas del API:** prefijo `/api/v1`, JSON en `camelCase`, fechas ISO 8601 en `UTC`, IDs `uuid`, errores `{ "statusCode": number, "error": string, "message": string | string[] }`, paginación `?page=1&limit=20` → `{ "items": [], "total": n, "page": 1, "limit": 20 }`, WebSocket estándar en `/ws` con mensajes `{ "type": "...", "data": {...} }`.
+- **Contratos y privacidad:** las pruebas deben validar tanto los requerimientos de `02_Documentacion/REQUERIMIENTOS.md` como las salvaguardas definidas en `07_Seguridad/SEGURIDAD.md` y `08_Legal/`.
+
+---
+
+## 2. Matriz de trazabilidad (requerimientos y privacidad → casos de prueba)
+
+| Referencia | Descripción resumida | Casos de prueba asociados |
 | --- | --- | --- |
-| Unitarias y de integración | Cálculo de llegada, API, cuentas | En cada cambio |
-| Funcionales | Cada requerimiento de REQUERIMIENTOS.md | Antes de cada versión |
-| Rendimiento | Muchos usuarios viendo el mapa a la vez, envío de posiciones | Antes de publicar |
-| Seguridad | Ver 07_Seguridad | Antes de publicar |
-| Campo | El bus real, con mala señal y en distintas zonas | Antes de publicar |
-| Accesibilidad | Lector de pantalla, textos grandes, contraste | Antes de publicar |
-| Dispositivos | Varios modelos de Android y de iPhone, y navegadores | Antes de publicar |
+| `RF-01`, `RF-02`, `RF-03` | Mapa con rutas/paradas, ubicación en tiempo real y llegada estimada | `CP-POS-01` a `CP-POS-08`, `CP-RNF-01` |
+| `RF-04` | Registro, inicio de sesión, refresco y gestión de cuenta por roles | `CP-AUT-01` a `CP-AUT-09` |
+| `RF-05` | Avisos cuando el bus esté cerca de una parada elegida | `CP-POS-05` |
+| `RF-06` | Envío de posición desde el perfil `BUS` | `CP-POS-02`, `CP-POS-03`, `CP-POS-07`, `CP-POS-08`, `CP-RNF-06` |
+| `RF-07`, `RF-08` | Panel `ADMIN` e historial de recorridos | `CP-AUT-08`, `CP-AUT-09`, `CP-PRI-03` |
+| `RF-09`, `RF-10`, `RF-11` | QR dinámico personal, escaneo por `BUS` y consulta restringida por `ADMIN` | `CP-AUT-07`, `CP-AUT-08`, `CP-QR-01` a `CP-QR-07` |
+| `RNF-01`, `RNF-02` | Diseño nativo Android/iOS y único backend | `CP-RNF-04`, `CP-RNF-05` |
+| `RNF-03`, `RNF-04`, `RNF-05` | Latencia en pantalla, usuarios simultáneos (hipótesis 500) y disponibilidad | `CP-POS-04`, `CP-RNF-01`, `CP-RNF-02`, `CP-RNF-06` |
+| `RNF-06` | Operación con mala conexión | `CP-POS-06`, `CP-QR-05`, `CP-QR-06`, `CP-RNF-06` |
+| `RNF-07` y `08_Legal/` | Minimización, aislamiento del conductor, retención y derechos ARCO/habeas data | `CP-AUT-01`, `CP-PRI-01` a `CP-PRI-07` |
+| `RNF-08` | Accesibilidad (lector de pantalla, texto grande, contraste) | `CP-RNF-03` |
 
-Los informes de resultados se guardan aquí, por versión.
+---
+
+## 3. Casos de prueba por bloque
+
+### 3.1. Cuentas, autenticación y roles
+
+| Id | Perfil | Precondición | Pasos | Resultado esperado | Tipo |
+| --- | --- | --- | --- | --- | --- |
+| `CP-AUT-01` | `USUARIO` | Base de datos limpia en Docker; texto de autorización de datos vigente. | 1. Enviar solicitud de registro con nombre, correo institucional sintético, contraseña válida y aceptación explícita de la autorización de tratamiento de datos.<br>2. Consultar la fila creada en PostgreSQL. | HTTP `201`. La cuenta queda creada con rol `USUARIO`, ID `uuid`, fecha en `UTC`, contraseña almacenada exclusivamente como hash `Argon2` (nunca en texto plano ni devuelta en la respuesta) y registro de versión/fecha `UTC` de la autorización aceptada. Si falta la aceptación previa, responde `400` con formato de error estándar. | `e2e` |
+| `CP-AUT-02` | Todos | Cuenta registrada y activa con hash `Argon2`. | 1. Iniciar sesión con correo y contraseña correctos.<br>2. Repetir con contraseña incorrecta. | 1. HTTP `200` devolviendo `accessToken` JWT de corta duración y `refreshToken`. En base de datos solo se guarda el hash del `refreshToken`.<br>2. HTTP `401` con `{ statusCode, error, message }` genérico sin revelar si falló el correo o la contraseña. | `e2e` |
+| `CP-AUT-03` | Todos | Sesión iniciada con `accessToken` y `refreshToken` válido (`R1`). | 1. Solicitar renovación de sesión enviando `R1`.<br>2. Verificar en base de datos que `R1` quedó marcado como rotado/revocado.<br>3. Intentar autenticar o refrescar de nuevo con el `R1` antiguo. | 1. HTTP `200` con nuevo `accessToken` y nuevo `refreshToken` (`R2`).<br>2. `R1` no vuelve a ser aceptado.<br>3. HTTP `401`; ante reutilización anómala de `R1` ya rotado, el sistema revoca la cadena de sesión activa por seguridad. | `e2e` |
+| `CP-AUT-04` | Todos | Sesión iniciada con `refreshToken` activo. | 1. Invocar el cierre de sesión con el token activo.<br>2. Intentar usar el mismo `refreshToken` para obtener un nuevo `accessToken`. | 1. HTTP `200`/`204` y el `refreshToken` queda revocado en base de datos.<br>2. HTTP `401` rechazando el refresco. | `e2e` |
+| `CP-AUT-05` | `USUARIO` | Sesión válida con rol `USUARIO`. | 1. Intentar iniciar un viaje o enviar coordenadas de bus.<br>2. Intentar registrar un abordaje por QR.<br>3. Intentar crear/editar rutas, buses, roles o consultar la lista global de abordajes. | Todas las peticiones son rechazadas con HTTP `403` y estructura de error estándar `{ statusCode, error, message }`. | `e2e` |
+| `CP-AUT-06` | `BUS` | Sesión válida con rol `BUS` y vehículo sintético asignado. | 1. Iniciar viaje, enviar posición y escanear un QR válido.<br>2. Intentar consultar el listado completo de usuarios o registros históricos globales de abordaje.<br>3. Intentar modificar rutas, paradas o asignar roles. | 1. Acciones operativas de viaje, posición y escaneo aceptadas (`200`/`201`).<br>2. Consulta global administrativa rechazada con `403`.<br>3. Modificación administrativa rechazada con `403`. | `e2e` |
+| `CP-AUT-07` | `BUS` | Cuenta con rol `BUS` sin haber aceptado la autorización específica de transmisión de ubicación durante el turno. | 1. Intentar iniciar un viaje o activar el envío de ubicación en el dispositivo del conductor. | La aplicación bloquea el inicio de transmisión y solicita aceptar la autorización específica del perfil `BUS` antes de enviar coordenadas. | `manual` |
+| `CP-AUT-08` | `ADMIN` | Sesión válida con rol `ADMIN`. | 1. Crear/editar una ruta con trazado GeoJSON (`[lng, lat]`), una parada (`{ lat, lng }`) y un bus sintético.<br>2. Cambiar el rol de una cuenta de prueba.<br>3. Consultar abordajes paginados con `?page=1&limit=20`. | HTTP `200`/`201` en gestión; la consulta paginada retorna `{ items, total, page: 1, limit: 20 }` con marcas de tiempo en `UTC`. | `e2e` |
+| `CP-AUT-09` | Todos | Cuenta marcada como inactiva o suspendida por `ADMIN`. | 1. Intentar iniciar sesión con sus credenciales.<br>2. Si tenía un `refreshToken` previo, intentar refrescar.<br>3. Si conservaba un `accessToken`, intentar abrir `/ws` o consultar `/api/v1`. | 1. HTTP `401`/`403` al iniciar sesión.<br>2. Al desactivar la cuenta se revocan sus `refreshToken` y el refresco devuelve `401`/`403`.<br>3. Las conexiones `/ws` se cierran o rechazan y las rutas protegidas validan estado activo según el flujo de autorización. | `e2e` |
+
+---
+
+### 3.2. Posición en tiempo real, rutas y paradas
+
+| Id | Perfil | Precondición | Pasos | Resultado esperado | Tipo |
+| --- | --- | --- | --- | --- | --- |
+| `CP-POS-01` | `USUARIO` / Anónimo | Existen rutas, paradas y un bus activo con datos sintéticos. | 1. Consultar rutas, paradas y buses activos sin cabecera `Authorization`.<br>2. Repetir con `Authorization: Bearer <accessToken>` de `USUARIO`. | 1. HTTP `401` (según supuesto pendiente de confirmar que exige sesión iniciada; si cambia a acceso público en decisión definitiva, ajustar *según decisión pendiente*).<br>2. HTTP `200` con paradas en formato `{ "lat": number, "lng": number }`, trazados GeoJSON `[lng, lat]` y hora estimada de llegada en `UTC`. | `e2e` |
+| `CP-POS-02` | `BUS` | Cuenta `BUS` autenticada **sin** viaje activo iniciado. | 1. Enviar una posición `{ "lat": 7.1190, "lng": -73.1220 }` vía REST o `/ws`.<br>2. Iniciar un viaje y reenviar la misma posición.<br>3. Finalizar el viaje y enviar otra posición. | 1. Rechazado con HTTP `400`/`409` sin guardar coordenadas.<br>2. Aceptado (`200`/`202`) y asociado al viaje activo.<br>3. Rechazado nuevamente (`400`/`409`); el cliente móvil detiene la captura GPS al cerrar el viaje. | `e2e` |
+| `CP-POS-03` | `BUS` | Viaje activo del Bus A en curso por Conductor 1. | 1. Conductor 2 (otra cuenta `BUS` distinta) intenta enviar coordenadas indicando el identificador del Bus A o de su viaje activo. | Rechazado con HTTP `403`; ninguna posición falsificada sobrescribe la del Bus A. | `e2e` |
+| `CP-POS-04` | `USUARIO` y `BUS` | `USUARIO` conectado a `/ws` autenticado con `accessToken`; `BUS` con viaje activo. | 1. Intentar abrir `/ws` sin token o con token inválido.<br>2. Abrir `/ws` con token válido de `USUARIO`.<br>3. Enviar desde `BUS` una secuencia de 5 posiciones sintéticas a lo largo de la ruta. | 1. Conexión `/ws` rechazada.<br>2. Conexión aceptada.<br>3. Cada posición genera un mensaje JSON `{ "type": "...", "data": {...} }` en `/ws` recibido por el `USUARIO` con actualización de posición y llegada estimada dentro del umbral máximo (*según decisión pendiente* para `RNF-03`). | `e2e` |
+| `CP-POS-05` | `USUARIO` | `USUARIO` autenticado con token de notificaciones registrado y aviso configurado para la parada P1. | 1. Simular el avance del bus por coordenadas sintéticas fuera del radio de P1.<br>2. Enviar posición sintética dentro del radio de proximidad configurado para P1. | No se dispara aviso fuera del radio. Al ingresar en el radio de proximidad de P1 se encola/envía una única notificación de cercanía sin duplicados repetitivos para la misma llegada. | `e2e` |
+| `CP-POS-06` | `USUARIO` | App móvil o web mostrando un bus activo en el mapa. | 1. Cortar la conectividad de red del dispositivo `USUARIO` durante 45 segundos mientras el bus sigue enviando posiciones.<br>2. Restablecer la conexión. | 1. La pantalla **no** borra el bus ni falla silenciosamente: mantiene la última posición conocida con su hora `UTC` y muestra un indicador claro de mala conexión / datos desactualizados (`RNF-06`).<br>2. Al volver la red, el cliente reconecta `/ws` y actualiza la posición actual. | `manual` |
+| `CP-POS-07` | `BUS` | Lógica de validación geográfica y cinemática del backend. | 1. Validar coordenadas fuera de rango terrestre (`lat: 95.0, lng: -73.12`).<br>2. Validar coordenadas fuera del área metropolitana de Bucaramanga (`lat: 0.0, lng: 0.0` o Bogotá).<br>3. Validar dos puntos consecutivos en 3 segundos separados por 50 km (velocidad imposible). | Las pruebas unitarias rechazan los tres casos con error de validación antes de persistir o difundir por `/ws`. | `unitaria` |
+| `CP-POS-08` | `BUS` | Viaje activo en prueba controlada o entorno `e2e` con posiciones inválidas. | 1. Enviar una petición con `lat`/`lng` invertidos, nulos o fuera de límites desde el cliente `BUS`. | HTTP `400` con `{ statusCode: 400, error, message }` describiendo los campos inválidos (validación `class-validator`); las posiciones previas válidas del viaje no se corrompen. | `e2e` |
+
+---
+
+### 3.3. Código QR dinámico firmado y registro de abordaje
+
+| Id | Perfil | Precondición | Pasos | Resultado esperado | Tipo |
+| --- | --- | --- | --- | --- | --- |
+| `CP-QR-01` | `USUARIO` y `BUS` | `USUARIO` activo; `BUS` con viaje activo y clave pública `Ed25519` configurada. | 1. `USUARIO` solicita su payload QR dinámico firmado con `Ed25519`.<br>2. Dentro de la ventana de validez (segundos), `BUS` envía el QR al endpoint de escaneo/abordaje. | 1. El QR incluye `uuid` del usuario, marca de emisión, expiración corta en segundos y firma `Ed25519` válida.<br>2. HTTP `201`: se crea el registro de abordaje asociando estudiante, bus, viaje y fecha/hora `UTC`. | `e2e` |
+| `CP-QR-02` | `USUARIO` y `BUS` | Payload QR generado con expiración de N segundos (p. ej., simular fotografía o captura). | 1. Avanzar el reloj o esperar a que transcurra el tiempo de caducidad del QR.<br>2. Verificar el payload tanto en la función unitaria como mediante petición al perfil `BUS`. | La verificación criptográfica detecta expiración y rechaza el escaneo (`400`/`401`/`422`); no se inserta registro de abordaje en base de datos. | `unitaria` / `e2e` |
+| `CP-QR-03` | `BUS` | Payload QR válido capturado en prueba. | 1. Alterar 1 carácter del `uuid`, modificar la marca de expiración o alterar 1 byte de la firma `Ed25519`.<br>2. Enviar el payload manipulado al verificador unitario y al endpoint del perfil `BUS`. | La verificación `Ed25519` (`node:crypto`) falla, devuelve error de firma inválida (`400`/`401`), no registra abordaje y genera un evento de auditoría de seguridad sin exponer el payload completo en logs. | `unitaria` / `e2e` |
+| `CP-QR-04` | `BUS` | QR válido (`Q1`) ya escaneado exitosamente en el viaje V1. | 1. Volver a escanear exactamente el mismo código `Q1` en el viaje V1.<br>2. Generar un nuevo QR (`Q2`) del mismo estudiante y escanearlo segundos después en el mismo viaje V1. | 1. Rechazo por código ya utilizado (anti-repetición).<br>2. Rechazo o marcado controlado como abordaje duplicado en el mismo viaje sin duplicar la fila en la tabla de abordajes (según regla de ventana anti-repetición definida). | `e2e` |
+| `CP-QR-05` | `BUS` | Dispositivo `BUS` autenticado con clave pública `Ed25519` descargada y viaje activo; conexión a internet desactivada (modo avión). | 1. `USUARIO` muestra su QR válido.<br>2. `BUS` escanea el QR sin conexión a internet (verificación local de firma y expiración).<br>3. Intentar escanear además un QR caducado y uno con firma falsa sin conexión. | 1. El QR válido se acepta localmente y se guarda en almacenamiento protegido del dispositivo marcado como pendiente de sincronizar.<br>2. Los QR caducados o alterados se rechazan localmente sin conexión.<br>3. No requiere consultar al backend en el instante del escaneo. | `manual` |
+| `CP-QR-06` | `BUS` | Lote de 5 abordajes válidos capturados sin conexión (cada uno con identificador único de evento/idempotencia). | 1. Restablecer conexión y enviar el lote al endpoint de sincronización.<br>2. Simular un corte de respuesta y volver a enviar exactamente el mismo lote (reintento idempotente). | 1. HTTP `200`/`201`: los 5 abordajes se registran exactamente una vez en PostgreSQL y se eliminan de la cola local del dispositivo `BUS`.<br>2. El reintento del mismo lote retorna éxito idempotente sin crear duplicados (sigue habiendo exactamente 5 filas en BD). | `e2e` |
+| `CP-QR-07` | `BUS` y `ADMIN` | Lote mixto capturado sin conexión que contiene 2 registros válidos, 1 caducado y 1 de usuario inexistente/alterado. | 1. Enviar el lote mixto al endpoint de sincronización.<br>2. Consultar desde `ADMIN` los abordajes del viaje. | El backend procesa los 2 válidos, reporta individualmente el motivo de rechazo de los 2 inválidos sin abortar los válidos y `ADMIN` solo visualiza los 2 abordajes legítimos. | `e2e` |
+
+---
+
+### 3.4. Privacidad y protección de datos personales
+
+| Id | Perfil | Precondición | Pasos | Resultado esperado | Tipo |
+| --- | --- | --- | --- | --- | --- |
+| `CP-PRI-01` | `USUARIO` | Bus 1 en viaje activo operado por un conductor con nombre, correo y `uuid` propios en BD. | 1. Consultar desde `USUARIO` los endpoints REST de buses activos, viajes y rutas.<br>2. Inspeccionar los mensajes JSON recibidos en `/ws`. | Ningún campo de las respuestas REST ni de los mensajes `/ws` expone el nombre, correo, `uuid` ni datos personales del conductor; solo muestra datos del vehículo, ruta y posición. | `e2e` |
+| `CP-PRI-02` | `USUARIO` | App móvil Android/iOS o web en sesión de `USUARIO` con proxy/inspector de red activo. | 1. Conceder el permiso de ubicación del sistema operativo para centrar el mapa y ver paradas cercanas.<br>2. Navegar por el mapa durante 2 minutos.<br>3. Revocar el permiso del sistema operativo. | 1. La app muestra la ubicación local del usuario y ordena paradas cercanas.<br>2. Ninguna petición HTTP ni mensaje `/ws` saliente contiene las coordenadas del dispositivo del `USUARIO`.<br>3. Al revocar el permiso, la app sigue mostrando buses y rutas sin bloquearse. | `manual` |
+| `CP-PRI-03` | Sistema / `ADMIN` | Variables de entorno de retención configuradas en entorno de pruebas (`N` días/horas de prueba para posiciones y `M` para abordajes; plazo productivo *según decisión pendiente*). Base de datos con registros antiguos (vencidos) y recientes (vigentes). | 1. Ejecutar el proceso/tarea programada de retención y borrado o anonimización.<br>2. Consultar las tablas de posiciones de viaje y de abordajes. | Los registros anteriores al plazo configurado quedan eliminados o anonimizados (sin `uuid` de usuario ni traza vinculable al conductor, *según decisión pendiente* de borrado vs. agregación); los registros dentro del plazo vigente permanecen intactos. | `e2e` |
+| `CP-PRI-04` | Sistema | Base de datos con tokens de refresco expirados/revocados y registros técnicos vencidos (*según decisión pendiente*). | 1. Ejecutar la tarea de limpieza periódica.<br>2. Inspeccionar las tablas de tokens y logs. | Los tokens expirados/revocados antiguos y los logs vencidos se purgan automáticamente sin afectar sesiones activas ni registros de prueba de consentimiento vigentes (*según decisión pendiente*). | `e2e` |
+| `CP-PRI-05` | `USUARIO` | Cuenta de estudiante con historial de perfil, preferencias de avisos y registros de abordaje sintéticos. | 1. Solicitar la exportación/consulta de sus datos personales propios.<br>2. Ejecutar o procesar la solicitud de supresión/eliminación de cuenta (incluyendo el flujo visible en app/web). | 1. Obtiene únicamente sus propios datos básicos, historial de consentimientos y sus registros de abordaje vigentes, sin acceso a datos de terceros.<br>2. Tras la supresión, se revocan sus tokens de sesión, se elimina su token de notificaciones y sus datos personales se borran o disocian conforme al plazo y excepciones definidas (*según decisión pendiente* / *verificar con asesoría legal*). | `e2e` / `manual` |
+| `CP-PRI-06` | Técnico / Auditoría | Suite de pruebas `e2e` ejecutada generando logins, envíos de posición, escaneos QR y errores provocados (400/401/403/500). | 1. Inspeccionar la salida completa de logs del backend (nivel `info`, `warn` y `error`). | Los logs **no** contienen contraseñas, hashes, `accessToken`, `refreshToken`, firmas o payloads completos de QR, ni coordenadas vinculadas a correos o nombres de personas. | `e2e` |
+| `CP-PRI-07` | Técnico / Auditoría | Código fuente, archivos de semillas, mocks y fixtures del repositorio. | 1. Buscar coordenadas, listas de correos, tokens o claves privadas en el repositorio y en los datos de prueba del simulador. | Cero secretos o claves privadas reales en el código; todas las coordenadas y usuarios de pruebas/semillas son claramente sintéticos e inventados. | `unitaria` / `manual` |
+
+---
+
+### 3.5. Rendimiento con el simulador, accesibilidad y dispositivos
+
+| Id | Perfil | Precondición | Pasos | Resultado esperado | Tipo |
+| --- | --- | --- | --- | --- | --- |
+| `CP-RNF-01` | `BUS` y `USUARIO` | Backend desplegado con PostgreSQL + PostGIS y simulador (`04_Codigo_Fuente/simulador/`) usando rutas sintéticas. | 1. Ejecutar 3 buses simulados enviando coordenadas cada 3 segundos.<br>2. Conectar progresivamente hasta **500 clientes WebSocket simultáneos** (hipótesis de `RNF-04`, meta definitiva *según decisión pendiente*) escuchando `/ws` y realizando consultas periódicas REST.<br>3. Sostener la carga durante al menos 15 minutos. | Cero caídas del servidor o desconexiones masivas; tasa de error HTTP < umbral aceptado y latencia de entrega en `/ws` y consumo de RAM/CPU estables (*umbrales exactos según decisión pendiente* para `RNF-03` y `RNF-05`). | `e2e` |
+| `CP-RNF-02` | Anónimo / `USUARIO` | Endpoint de login y endpoints públicos/autenticados activos con límite de peticiones configurado. | 1. Enviar ráfagas de peticiones por encima del límite configurado (por ejemplo, intentos repetidos de login o consultas masivas a `/api/v1`). | El servidor responde con HTTP `429` (Too Many Requests) sin degradar el servicio para el resto de los usuarios conectados. | `e2e` |
+| `CP-RNF-03` | `USUARIO` y `BUS` | Apps compiladas de Android, iOS y web en dispositivos/emuladores. | 1. Activar lector de pantalla (TalkBack en Android, VoiceOver en iOS y lector/navegación por teclado en web).<br>2. Aumentar el tamaño de fuente del sistema al máximo.<br>3. Probar modos claro y oscuro del mapa propio.<br>4. Verificar lectura de la lista de paradas, horarios estimados y pantalla de QR. | Todos los controles tienen etiquetas accesibles descriptivas, contraste suficiente en modo claro y oscuro, los textos grandes no se solapan ni recortan botones críticos y el mapa ofrece alternativa textual para paradas y tiempos estimados (*criterio detallado según decisión pendiente* para `RNF-08`). | `manual` |
+| `CP-RNF-04` | `USUARIO`, `BUS` | Mismo backend `/api/v1` y `/ws` activo. Clientes nativos Android (Material), iOS (Apple HIG) y web. | 1. Ejecutar los flujos clave (login, mapa, lista de paradas, visualización de QR, escaneo de QR) en al menos 2 modelos/versiones de Android, 2 de iPhone y 2 navegadores de escritorio/móvil.<br>2. Verificar en cada plataforma la atribución visible del mapa (`"© OpenStreetMap contributors"`). | Paridad funcional entre las tres plataformas consumiendo exactamente la misma API; diseño acorde a las guías nativas de Android e iOS; atribución visible de OpenStreetMap sin tapar controles; QR legible incluso en modo oscuro o brillo bajo. | `manual` |
+| `CP-RNF-05` | `USUARIO` | Dispositivo móvil mostrando el código QR dinámico. | 1. Dejar la pantalla del QR abierta durante 60 segundos.<br>2. Rotar la pantalla (si aplica) o bloquear y desbloquear el teléfono. | El código QR se regenera automáticamente antes o al vencer su ventana de caducidad en segundos; al volver de segundo plano se solicita o actualiza inmediatamente un QR vigente sin mostrar códigos caducados como válidos. | `manual` |
+| `CP-RNF-06` | `BUS` y `USUARIO` | Dispositivos físicos de prueba con cuentas sintéticas en recorrido real dentro del área metropolitana de Bucaramanga. | 1. Iniciar viaje en perfil `BUS` y circular por zonas con buena señal y zonas de sombra/baja cobertura.<br>2. Realizar escaneos de QR de prueba con señal y sin señal.<br>3. Finalizar el viaje al terminar el recorrido. | En el `USUARIO` se observa el avance suave, el aviso de mala señal cuando aplica y la actualización de paradas. En el `BUS` se verifica la transición sin cortes al escaneo sin conexión, la sincronización idempotente al recuperar red y el cese inmediato del envío GPS al terminar el viaje. | `campo` |
+
+---
+
+## 4. Criterios de salida por versión
+
+Para aprobar una versión candidata antes de publicarla:
+1. **100 % de las pruebas `unitaria` y `e2e`** deben aprobar sin errores ni casos omitidos, ejecutándose contra PostgreSQL + PostGIS real en Docker.
+2. **Cero hallazgos críticos o altos de privacidad y seguridad** (`CP-PRI-01` a `CP-PRI-07` aprobados y auditoría de `07_Seguridad/` al día).
+3. **Pruebas de carga con el simulador (`CP-RNF-01`)** ejecutadas cumpliendo las metas definidas (*según decisión pendiente*).
+4. **Verificación `manual` y de `campo`** completada en Android, iOS y web para todos los flujos modificados.
+5. Los informes de ejecución por versión se archivan en esta carpeta (`06_Pruebas_QA/`) sin incluir coordenadas, nombres ni registros reales de personas.

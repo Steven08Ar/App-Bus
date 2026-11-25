@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { AdaptadorWebSocket } from '../src/adaptadores/websocket';
 import { EjecutorCargaWs } from '../src/carga/clienteCarga';
-import { ConfigCarga } from '../src/carga/config';
+import { ConfigCarga, RUTAS_FICTICIAS_DEFECTO } from '../src/carga/config';
 import { guardarInformeJson } from '../src/carga/informe';
 import { ServidorWsFalso } from '../src/carga/servidorFalso';
 import { EventoPosicion } from '../src/tipos';
@@ -15,11 +15,16 @@ function crearConfigCarga(wsUrl: string, overrides: Partial<ConfigCarga> = {}): 
     rampaSegundos: 0.1,
     escalonamientoMs: 15,
     wsUrl,
+    urlBase: wsUrl.replace(/^ws:/, 'http:').replace(/\/ws$/, ''),
     token: 'token-ficticio-pruebas',
+    email: '',
+    password: '',
+    sinAuth: false,
+    routeIds: [...RUTAS_FICTICIAS_DEFECTO],
     suscripcionPersonalizada: null,
-    tipoSuscripcion: 'suscribir',
+    tipoSuscripcion: 'route.subscribe',
     sinSuscripcion: false,
-    tipoEvento: 'bus.posicion',
+    tipoEvento: 'bus.position.updated',
     timeoutConexionMs: 3000,
     rutaSalida: null,
     ...overrides,
@@ -27,7 +32,7 @@ function crearConfigCarga(wsUrl: string, overrides: Partial<ConfigCarga> = {}): 
 }
 
 describe('Integración de carga WebSocket contra ServidorWsFalso', () => {
-  test('conecta clientes escalonados, recibe difusión simulada y calcula latencias sin errores', async () => {
+  test('autentica con auth, suscribe con route.subscribe y mide latencia sobre bus.position.updated', async () => {
     const servidor = new ServidorWsFalso({
       puerto: 0,
       ruta: '/ws',
@@ -44,6 +49,7 @@ describe('Integración de carga WebSocket contra ServidorWsFalso', () => {
       const ejecutor = new EjecutorCargaWs(crearConfigCarga(url, { clientes: 6 }));
       const informe = await ejecutor.ejecutar();
 
+      expect(servidor.authWsExitosos).toBe(6);
       expect(informe.conexiones.intentadas).toBe(6);
       expect(informe.conexiones.exitosas).toBe(6);
       expect(informe.conexiones.fallidas).toBe(0);
@@ -76,11 +82,12 @@ describe('Integración de carga WebSocket contra ServidorWsFalso', () => {
     }
   });
 
-  test('rechaza clientes con token inválido y retransmite eventos desde AdaptadorWebSocket', async () => {
+  test('rechaza clientes con token inválido en auth y retransmite bus.position como bus.position.updated', async () => {
     const servidor = new ServidorWsFalso({
       puerto: 0,
       ruta: '/ws',
       tokenRequerido: 'token-secreto-valido',
+      permitirViajeImplicitoEnWs: true,
       activarSimuladorInterno: false,
     });
 
@@ -90,7 +97,7 @@ describe('Integración de carga WebSocket contra ServidorWsFalso', () => {
       const ejecutorInvalido = new EjecutorCargaWs(
         crearConfigCarga(url, {
           clientes: 3,
-          duracionSegundos: 0.2,
+          duracionSegundos: 0.25,
           escalonamientoMs: 10,
           token: 'token-incorrecto',
         }),
@@ -102,7 +109,7 @@ describe('Integración de carga WebSocket contra ServidorWsFalso', () => {
       const adaptadorEmisor = new AdaptadorWebSocket({
         wsUrl: url,
         token: 'token-secreto-valido',
-        tipoMensaje: 'bus.posicion',
+        tripIdFijo: '77777777-7777-4777-8777-777777777777',
       });
       await adaptadorEmisor.conectar();
 
@@ -124,9 +131,10 @@ describe('Integración de carga WebSocket contra ServidorWsFalso', () => {
       const ejecutorValido = new EjecutorCargaWs(
         crearConfigCarga(url, {
           clientes: 2,
-          duracionSegundos: 0.35,
+          duracionSegundos: 0.4,
           escalonamientoMs: 10,
           token: 'token-secreto-valido',
+          routeIds: ['00000000-0000-4000-8000-000000000101'],
         }),
       );
 
@@ -136,7 +144,7 @@ describe('Integración de carga WebSocket contra ServidorWsFalso', () => {
           ...evento,
           timestamp: new Date().toISOString(),
         });
-      }, 120);
+      }, 140);
 
       const informeValido = await promesaCarga;
       await adaptadorEmisor.desconectar();

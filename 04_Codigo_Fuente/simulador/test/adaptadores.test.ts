@@ -9,7 +9,7 @@ const eventoEjemplo: EventoPosicion = {
   rutaId: '00000000-0000-4000-8000-000000000101',
   rutaCodigo: 'R-FICT-01',
   posicion: { lat: 7.152, lng: -73.1285 },
-  velocidadKmh: 32,
+  velocidadKmh: 36,
   rumboGrados: 135.2,
   enParada: false,
   paradaActualId: null,
@@ -36,59 +36,97 @@ describe('Adaptadores de transporte', () => {
 
     expect(lineas).toHaveLength(4);
     expect(lineas[1]).toContain('TST-001');
-    expect(lineas[1]).toContain('EN RUTA 32.0 km/h');
+    expect(lineas[1]).toContain('EN RUTA 36.0 km/h');
     expect(lineas[2]).toContain('EN PARADA (Terminal Prueba Norte)');
   });
 
-  test('AdaptadorHttp envía POST con URL resuelta, Bearer token y payload configurable', async () => {
-    const fetchMock = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(async () => {
-      return new Response(null, { status: 202 });
-    });
+  test('AdaptadorHttp inicia viaje, envía posición según contrato y finaliza al desconectar', async () => {
+    const llamadas: Array<{ url: string; method: string; body: unknown; auth?: string }> = [];
+    const fetchMock = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+      async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        const headers = init?.headers as Record<string, string> | undefined;
+        llamadas.push({ url, method, body, auth: headers?.Authorization });
+
+        if (url.endsWith('/api/v1/trips/start')) {
+          return new Response(
+            JSON.stringify({
+              id: '77777777-7777-4777-8777-777777777777',
+              status: 'EN_CURSO',
+            }),
+            { status: 201 },
+          );
+        }
+        if (url.endsWith('/positions')) {
+          return new Response(JSON.stringify({ accepted: true, duplicate: false }), {
+            status: 201,
+          });
+        }
+        if (url.endsWith('/end')) {
+          return new Response(JSON.stringify({ status: 'FINALIZADO' }), { status: 200 });
+        }
+        return new Response(null, { status: 404 });
+      },
+    );
 
     const adaptador = new AdaptadorHttp({
       urlBase: 'http://localhost:3000/',
-      endpointPosicion: '/api/v1/buses/{busId}/posicion',
-      metodo: 'POST',
       token: 'token-ficticio',
+      precisionMetros: 12,
       fetchImpl: fetchMock as unknown as typeof fetch,
-      construirCuerpo: (evento) => ({
-        lat: evento.posicion.lat,
-        lng: evento.posicion.lng,
-        timestamp: evento.timestamp,
-      }),
     });
 
     await adaptador.conectar();
     await adaptador.enviarPosicion(eventoEjemplo);
     await adaptador.desconectar();
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, opciones] = fetchMock.mock.calls[0];
-    expect(url).toBe('http://localhost:3000/api/v1/buses/00000000-0000-4000-8000-000000000201/posicion');
-    expect(opciones?.method).toBe('POST');
-    expect(opciones?.headers).toMatchObject({
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer token-ficticio',
+    expect(llamadas).toHaveLength(3);
+    expect(llamadas[0]).toMatchObject({
+      url: 'http://localhost:3000/api/v1/trips/start',
+      method: 'POST',
+      auth: 'Bearer token-ficticio',
+      body: {
+        busId: eventoEjemplo.busId,
+        routeId: eventoEjemplo.rutaId,
+      },
     });
-    expect(JSON.parse(String(opciones?.body))).toEqual({
+    expect(llamadas[1].url).toBe(
+      'http://localhost:3000/api/v1/trips/77777777-7777-4777-8777-777777777777/positions',
+    );
+    expect(llamadas[1].body).toMatchObject({
       lat: 7.152,
       lng: -73.1285,
-      timestamp: '2026-11-25T23:00:00.000Z',
+      speedMps: 10,
+      headingDeg: 135.2,
+      accuracyMeters: 12,
+      recordedAt: '2026-11-25T23:00:00.000Z',
+      source: 'PHONE',
+    });
+    expect((llamadas[1].body as { clientPointId: string }).clientPointId).toMatch(
+      /^[0-9a-f-]{36}$/,
+    );
+    expect(llamadas[2]).toMatchObject({
+      url: 'http://localhost:3000/api/v1/trips/77777777-7777-4777-8777-777777777777/end',
+      method: 'POST',
+      body: { status: 'FINALIZADO' },
     });
   });
 
-  test('AdaptadorHttp lanza error cuando el backend responde estado no exitoso', async () => {
+  test('AdaptadorHttp lanza error cuando el backend responde 401 sin forma de refrescar', async () => {
     const fetchMock = jest.fn(async () => new Response('No autorizado', { status: 401 }));
     const adaptador = new AdaptadorHttp({
       urlBase: 'http://localhost:3000',
-      endpointPosicion: '/api/v1/buses/{busId}/posicion',
+      token: 'token-invalido',
+      tripIdFijo: '77777777-7777-4777-8777-777777777777',
       fetchImpl: fetchMock as unknown as typeof fetch,
     });
 
     await expect(adaptador.enviarPosicion(eventoEjemplo)).rejects.toThrow('Error HTTP 401');
   });
 
-  test('AdaptadorWebSocket conecta con Authorization, envía mensaje { type, data } y cierra', async () => {
+  test('AdaptadorWebSocket conecta con Authorization, envía trama bus.position con clientPointId único y cierra', async () => {
     const enviados: string[] = [];
     let cerrado = false;
     let urlRecibida = '';
@@ -114,7 +152,7 @@ describe('Adaptadores de transporte', () => {
     const adaptador = new AdaptadorWebSocket({
       wsUrl: 'ws://localhost:3000/ws',
       token: 'token-ws-ficticio',
-      tipoMensaje: 'bus.posicion',
+      tripIdFijo: '77777777-7777-4777-8777-777777777777',
       crearSocket: (url, headers) => {
         urlRecibida = url;
         headersRecibidos = headers;
@@ -124,15 +162,27 @@ describe('Adaptadores de transporte', () => {
 
     await adaptador.conectar();
     await adaptador.enviarPosicion(eventoEjemplo);
+    await adaptador.enviarPosicion(eventoEjemplo);
     await adaptador.desconectar();
 
     expect(urlRecibida).toBe('ws://localhost:3000/ws');
     expect(headersRecibidos.Authorization).toBe('Bearer token-ws-ficticio');
-    expect(enviados).toHaveLength(1);
-    expect(JSON.parse(enviados[0])).toEqual({
-      type: 'bus.posicion',
-      data: eventoEjemplo,
+    expect(enviados).toHaveLength(2);
+
+    const msg1 = JSON.parse(enviados[0]) as { type: string; data: Record<string, unknown> };
+    const msg2 = JSON.parse(enviados[1]) as { type: string; data: Record<string, unknown> };
+    expect(msg1.type).toBe('bus.position');
+    expect(msg1.data).toMatchObject({
+      tripId: '77777777-7777-4777-8777-777777777777',
+      lat: 7.152,
+      lng: -73.1285,
+      speedMps: 10,
+      headingDeg: 135.2,
+      accuracyMeters: 10,
+      recordedAt: '2026-11-25T23:00:00.000Z',
+      source: 'PHONE',
     });
+    expect(msg1.data.clientPointId).not.toBe(msg2.data.clientPointId);
     expect(cerrado).toBe(true);
   });
 });

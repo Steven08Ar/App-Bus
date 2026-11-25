@@ -55,12 +55,11 @@ describe('Cálculo de percentiles y métricas de carga', () => {
     recolector.registrarIntento();
     recolector.registrarConexionExitosa(2);
     recolector.registrarIntento();
-    recolector.registrarConexionFallida('Cliente 4: HTTP 401');
+    recolector.registrarConexionFallida('Cliente 4: UNAUTHORIZED');
 
-    // Cliente 0 recibe 2 mensajes, cliente 1 recibe 1, cliente 2 recibe 0
     recolector.registrarMensaje(0, 1000, 1015);
     recolector.registrarMensaje(0, 2000, 2025);
-    recolector.registrarMensaje(1, 3000, 2990); // sesgo negativo se acota a 0
+    recolector.registrarMensaje(1, 3000, 2990);
     recolector.registrarDesconexionInesperada('Cliente 2: código 1006');
 
     const informe = recolector.construirInforme(10_000, 15_000, {
@@ -69,7 +68,7 @@ describe('Cálculo de percentiles y métricas de carga', () => {
       rampaSegundos: 1,
       escalonamientoMs: 100,
       wsUrl: 'ws://localhost:3000/ws',
-      tipoEvento: 'bus.posicion',
+      tipoEvento: 'bus.position.updated',
       suscripcionActiva: true,
       tokenConfigurado: true,
     });
@@ -105,45 +104,48 @@ describe('Cálculo de percentiles y métricas de carga', () => {
     expect(texto).toContain('Token Bearer        : configurado');
   });
 
-  test('ProtocoloCargaWs construye suscripciones configurables y extrae timestamps', () => {
-    const porDefecto = new ProtocoloCargaWs();
-    expect(JSON.parse(porDefecto.construirMensajeSuscripcion(0) ?? '')).toEqual({
-      type: 'suscribir',
-      data: { canal: 'buses', clienteIndice: 1 },
+  test('ProtocoloCargaWs construye auth, route.subscribe y extrae lastPositionAt de bus.position.updated', () => {
+    const protocolo = new ProtocoloCargaWs({
+      routeIds: ['00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000102'],
+    });
+
+    expect(JSON.parse(protocolo.construirMensajeAuth('jwt-ficticio'))).toEqual({
+      type: 'auth',
+      data: { accessToken: 'jwt-ficticio' },
+    });
+
+    const mensajesSub = protocolo.construirMensajesSuscripcion(0);
+    expect(mensajesSub).toHaveLength(2);
+    expect(JSON.parse(mensajesSub[0])).toEqual({
+      type: 'route.subscribe',
+      data: { routeId: '00000000-0000-4000-8000-000000000101' },
     });
 
     const sinSub = new ProtocoloCargaWs({ sinSuscripcion: true });
-    expect(sinSub.construirMensajeSuscripcion(0)).toBeNull();
+    expect(sinSub.construirMensajesSuscripcion(0)).toEqual([]);
 
-    const personalizada = new ProtocoloCargaWs({
-      suscripcionPersonalizada: { action: 'subscribe', room: 'ruta-1' },
-      tipoEvento: 'bus.posicion',
-    });
-    expect(JSON.parse(personalizada.construirMensajeSuscripcion(2) ?? '')).toEqual({
-      action: 'subscribe',
-      room: 'ruta-1',
-    });
-
-    const msgIso = personalizada.procesarMensaje(
+    const msgActualizado = protocolo.procesarMensaje(
       JSON.stringify({
-        type: 'bus.posicion',
-        data: { timestamp: '2026-11-25T23:50:00.000Z' },
+        type: 'bus.position.updated',
+        data: {
+          tripId: 't1',
+          lastPositionAt: '2026-11-25T23:50:00.250Z',
+        },
       }),
     );
-    expect(msgIso).toEqual({
-      contabilizar: true,
-      enviadoMs: Date.parse('2026-11-25T23:50:00.000Z'),
-      tipo: 'bus.posicion',
-    });
+    expect(msgActualizado.contabilizar).toBe(true);
+    expect(msgActualizado.tipo).toBe('bus.position.updated');
+    expect(msgActualizado.enviadoMs).toBe(Date.parse('2026-11-25T23:50:00.250Z'));
 
-    const ignorado = personalizada.procesarMensaje(
-      JSON.stringify({ type: 'suscripcion.ok', data: {} }),
+    const ignorado = protocolo.procesarMensaje(
+      JSON.stringify({ type: 'route.subscribed', data: { routeId: 'r1' } }),
     );
     expect(ignorado.contabilizar).toBe(false);
+    expect(ignorado.tipo).toBe('route.subscribed');
 
     const comodin = new ProtocoloCargaWs({ tipoEvento: '*' });
     const msgEpoch = comodin.procesarMensaje(JSON.stringify({ type: 'ping', enviadoEn: 123456 }));
-    expect(msgEpoch).toEqual({
+    expect(msgEpoch).toMatchObject({
       contabilizar: true,
       enviadoMs: 123456,
       tipo: 'ping',

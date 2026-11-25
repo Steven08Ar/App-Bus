@@ -33,3 +33,14 @@ datos-reales/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Versiones compiladas: no se suben a git (se conserva solo el README)
+11_Releases/*
+!11_Releases/README.md
+*.aab
+*.apk
+*.ipa
+*.xcarchive
+*.keystore
+*.jks
+*.mobileprovision

@@ -63,9 +63,12 @@ export interface ConfigSimulador {
   pasosMaximos: number | null;
   rutaDatos: string;
   urlBase: string;
-  endpointPosicion: string;
-  metodoHttp: 'POST' | 'PUT' | 'PATCH';
   wsUrl: string;
-  wsTipoMensaje: string;
   token: string;
+  refreshToken: string;
+  email: string;
+  password: string;
+  tripId: string;
+  tamanoLote: number;
+  precisionMetros: number;
 }

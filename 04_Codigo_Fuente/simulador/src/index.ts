@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { AdaptadorConsola } from './adaptadores/consola';
 import { AdaptadorHttp } from './adaptadores/http';
+import { ClienteSesionBackend } from './adaptadores/sesionBackend';
 import { AdaptadorTransporte } from './adaptadores/tipos';
 import { AdaptadorWebSocket } from './adaptadores/websocket';
 import { cargarDatosDesdeCarpeta } from './cargadorDatos';
@@ -9,24 +10,33 @@ import { SimuladorBuses } from './simulador';
 import { ConfigSimulador } from './tipos';
 
 function crearAdaptador(config: ConfigSimulador): AdaptadorTransporte {
+  if (config.modo === 'consola') {
+    return new AdaptadorConsola();
+  }
+
+  const sesion = new ClienteSesionBackend({
+    urlBase: config.urlBase,
+    email: config.email || undefined,
+    password: config.password || undefined,
+    accessToken: config.token || undefined,
+    refreshToken: config.refreshToken || undefined,
+    tripIdFijo: config.tripId || undefined,
+  });
+
   if (config.modo === 'http') {
     return new AdaptadorHttp({
       urlBase: config.urlBase,
-      endpointPosicion: config.endpointPosicion,
-      metodo: config.metodoHttp,
-      token: config.token || undefined,
+      tamanoLote: config.tamanoLote,
+      precisionMetros: config.precisionMetros,
+      sesion,
     });
   }
 
-  if (config.modo === 'ws') {
-    return new AdaptadorWebSocket({
-      wsUrl: config.wsUrl,
-      tipoMensaje: config.wsTipoMensaje,
-      token: config.token || undefined,
-    });
-  }
-
-  return new AdaptadorConsola();
+  return new AdaptadorWebSocket({
+    wsUrl: config.wsUrl,
+    precisionMetros: config.precisionMetros,
+    sesion,
+  });
 }
 
 async function main(): Promise<void> {

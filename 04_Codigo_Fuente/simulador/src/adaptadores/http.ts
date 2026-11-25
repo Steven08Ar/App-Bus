@@ -1,84 +1,130 @@
 import { EventoPosicion } from '../tipos';
+import {
+  ClienteSesionBackend,
+  PuntoPosicionContrato,
+  construirPuntoPosicionContrato,
+} from './sesionBackend';
 import { AdaptadorTransporte } from './tipos';
 
 export interface OpcionesAdaptadorHttp {
   urlBase: string;
-  endpointPosicion: string;
-  metodo?: 'POST' | 'PUT' | 'PATCH';
   token?: string;
-  headersAdicionales?: Record<string, string>;
+  refreshToken?: string;
+  email?: string;
+  password?: string;
+  tripIdFijo?: string;
+  tamanoLote?: number;
+  precisionMetros?: number;
   timeoutMs?: number;
-  construirCuerpo?: (evento: EventoPosicion) => unknown;
+  sesion?: ClienteSesionBackend;
   fetchImpl?: typeof fetch;
 }
 
+const MAX_TAMANO_LOTE = 200;
+
 /**
- * Adaptador HTTP aislado para ajustar ruta, método, autenticación y formato del payload
- * cuando el contrato definitivo del backend esté cerrado.
+ * Adaptador HTTP ajustado al contrato del API (/auth/login, /auth/refresh,
+ * /trips/start, /trips/:tripId/positions, /trips/:tripId/positions/batch y /trips/:tripId/end).
  */
 export class AdaptadorHttp implements AdaptadorTransporte {
   public readonly nombre = 'http';
-  private readonly urlBase: string;
-  private readonly endpointPosicion: string;
-  private readonly metodo: 'POST' | 'PUT' | 'PATCH';
-  private readonly token?: string;
-  private readonly headersAdicionales: Record<string, string>;
-  private readonly timeoutMs: number;
-  private readonly construirCuerpo: (evento: EventoPosicion) => unknown;
-  private readonly fetchImpl: typeof fetch;
+  private readonly sesion: ClienteSesionBackend;
+  private readonly tamanoLote: number;
+  private readonly precisionMetros: number;
+  private readonly lotesPorViaje = new Map<string, PuntoPosicionContrato[]>();
 
   constructor(opciones: OpcionesAdaptadorHttp) {
-    this.urlBase = opciones.urlBase.replace(/\/+$/, '');
-    this.endpointPosicion = opciones.endpointPosicion.startsWith('/')
-      ? opciones.endpointPosicion
-      : `/${opciones.endpointPosicion}`;
-    this.metodo = opciones.metodo ?? 'POST';
-    this.token = opciones.token;
-    this.headersAdicionales = { ...(opciones.headersAdicionales ?? {}) };
-    this.timeoutMs = opciones.timeoutMs ?? 5000;
-    this.construirCuerpo = opciones.construirCuerpo ?? ((evento) => evento);
-    this.fetchImpl = opciones.fetchImpl ?? fetch;
+    const tamanoLote = opciones.tamanoLote ?? 1;
+    if (!Number.isInteger(tamanoLote) || tamanoLote < 1 || tamanoLote > MAX_TAMANO_LOTE) {
+      throw new Error(
+        `El tamaño de lote HTTP debe ser un entero entre 1 y ${MAX_TAMANO_LOTE} (recibido: ${tamanoLote}).`,
+      );
+    }
+
+    this.tamanoLote = tamanoLote;
+    this.precisionMetros = opciones.precisionMetros ?? 10;
+    this.sesion =
+      opciones.sesion ??
+      new ClienteSesionBackend({
+        urlBase: opciones.urlBase,
+        email: opciones.email,
+        password: opciones.password,
+        accessToken: opciones.token,
+        refreshToken: opciones.refreshToken,
+        tripIdFijo: opciones.tripIdFijo,
+        timeoutMs: opciones.timeoutMs,
+        fetchImpl: opciones.fetchImpl,
+      });
   }
 
   async conectar(): Promise<void> {
-    // HTTP es sin estado; no requiere conexión previa.
+    await this.sesion.iniciarSesionSiHaceFalta();
   }
 
-  public resolverUrl(evento: EventoPosicion): string {
-    const rutaResuelta = this.endpointPosicion
-      .replace(/\{busId\}/g, encodeURIComponent(evento.busId))
-      .replace(/\{placa\}/g, encodeURIComponent(evento.placa))
-      .replace(/\{rutaId\}/g, encodeURIComponent(evento.rutaId));
-    return `${this.urlBase}${rutaResuelta}`;
-  }
-
-  async enviarPosicion(evento: EventoPosicion): Promise<void> {
-    const url = this.resolverUrl(evento);
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...this.headersAdicionales,
-    };
-
-    if (this.token) {
-      headers.Authorization = `Bearer ${this.token}`;
-    }
-
-    const respuesta = await this.fetchImpl(url, {
-      method: this.metodo,
-      headers,
-      body: JSON.stringify(this.construirCuerpo(evento)),
-      signal: AbortSignal.timeout(this.timeoutMs),
+  private async enviarIndividual(tripId: string, punto: PuntoPosicionContrato): Promise<void> {
+    const ruta = `/api/v1/trips/${encodeURIComponent(tripId)}/positions`;
+    const respuesta = await this.sesion.solicitudAutenticada(ruta, {
+      method: 'POST',
+      body: punto,
     });
 
     if (!respuesta.ok) {
       const detalle = await respuesta.text().catch(() => '');
       throw new Error(
-        `Error HTTP ${respuesta.status} al enviar posición a ${url}${detalle ? `: ${detalle}` : ''}`,
+        `Error HTTP ${respuesta.status} al enviar posición a ${ruta}${detalle ? `: ${detalle}` : ''}`,
       );
     }
   }
 
+  private async enviarLote(tripId: string, lote: PuntoPosicionContrato[]): Promise<void> {
+    if (lote.length === 0) {
+      return;
+    }
+
+    const ruta = `/api/v1/trips/${encodeURIComponent(tripId)}/positions/batch`;
+    const respuesta = await this.sesion.solicitudAutenticada(ruta, {
+      method: 'POST',
+      body: { positions: lote },
+    });
+
+    if (!respuesta.ok) {
+      const detalle = await respuesta.text().catch(() => '');
+      throw new Error(
+        `Error HTTP ${respuesta.status} al enviar lote (${lote.length}) a ${ruta}${detalle ? `: ${detalle}` : ''}`,
+      );
+    }
+  }
+
+  async enviarPosicion(evento: EventoPosicion): Promise<void> {
+    const tripId = await this.sesion.obtenerOIniciarViaje(evento.busId, evento.rutaId);
+    const punto = construirPuntoPosicionContrato(evento, this.precisionMetros);
+
+    if (this.tamanoLote === 1) {
+      await this.enviarIndividual(tripId, punto);
+      return;
+    }
+
+    const pendientes = this.lotesPorViaje.get(tripId) ?? [];
+    pendientes.push(punto);
+    this.lotesPorViaje.set(tripId, pendientes);
+
+    if (pendientes.length >= this.tamanoLote) {
+      const bloque = pendientes.splice(0, MAX_TAMANO_LOTE);
+      await this.enviarLote(tripId, bloque);
+    }
+  }
+
   async desconectar(): Promise<void> {
-    // Sin recursos persistentes por cerrar.
+    try {
+      for (const [tripId, pendientes] of this.lotesPorViaje.entries()) {
+        while (pendientes.length > 0) {
+          const bloque = pendientes.splice(0, MAX_TAMANO_LOTE);
+          await this.enviarLote(tripId, bloque);
+        }
+      }
+      this.lotesPorViaje.clear();
+    } finally {
+      await this.sesion.finalizarViajesIniciados('FINALIZADO');
+    }
   }
 }

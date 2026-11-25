@@ -1,4 +1,5 @@
 import WebSocket from 'ws';
+import { ClienteSesionBackend } from '../adaptadores/sesionBackend';
 import { ConfigCarga } from './config';
 import { InformeCarga, RecolectorMetricas } from './metricas';
 import { ProtocoloCargaWs } from './protocolo';
@@ -36,6 +37,7 @@ export class EjecutorCargaWs {
       sinSuscripcion: config.sinSuscripcion,
       tipoSuscripcion: config.tipoSuscripcion,
       suscripcionPersonalizada: config.suscripcionPersonalizada,
+      routeIds: config.routeIds,
       tipoEvento: config.tipoEvento,
     });
   }
@@ -45,22 +47,53 @@ export class EjecutorCargaWs {
     this.resolverEsperaDuracion?.();
   }
 
-  private abrirCliente(indiceCliente: number, metricas: RecolectorMetricas): Promise<void> {
+  private async obtenerTokenParaCarga(): Promise<string> {
+    if (this.config.token || this.config.sinAuth) {
+      return this.config.token;
+    }
+    if (this.config.email && this.config.password) {
+      const sesion = new ClienteSesionBackend({
+        urlBase: this.config.urlBase,
+        email: this.config.email,
+        password: this.config.password,
+      });
+      return sesion.login();
+    }
+    return '';
+  }
+
+  private enviarSuscripciones(
+    ws: WebSocket,
+    indiceCliente: number,
+    metricas: RecolectorMetricas,
+  ): void {
+    const mensajes = this.protocolo.construirMensajesSuscripcion(indiceCliente);
+    for (const msg of mensajes) {
+      ws.send(msg, (err) => {
+        if (err && !this.cierreIniciado) {
+          metricas.registrarDesconexionInesperada(
+            `Cliente ${indiceCliente + 1}: error al enviar suscripción (${err.message})`,
+          );
+        }
+      });
+    }
+  }
+
+  private abrirCliente(
+    indiceCliente: number,
+    tokenAcceso: string,
+    metricas: RecolectorMetricas,
+  ): Promise<void> {
     metricas.registrarIntento();
 
-    const headers: Record<string, string> = {};
-    if (this.config.token) {
-      headers.Authorization = `Bearer ${this.config.token}`;
-    }
-
+    // Conforme a API.md §7.1, el cliente web/carga autentica enviando `auth` como primer mensaje.
     const ws = new WebSocket(this.config.wsUrl, {
-      headers,
       handshakeTimeout: this.config.timeoutConexionMs,
     });
     this.sockets.add(ws);
 
     return new Promise<void>((resolveHandshake) => {
-      let conectado = false;
+      let autenticado = false;
       let handshakeResuelto = false;
 
       const finalizarHandshake = (): void => {
@@ -70,9 +103,16 @@ export class EjecutorCargaWs {
         }
       };
 
+      const registrarFalloInicial = (motivo: string): void => {
+        if (!autenticado && !handshakeResuelto) {
+          metricas.registrarConexionFallida(motivo);
+          finalizarHandshake();
+        }
+      };
+
       const temporizador = setTimeout(() => {
-        if (!conectado) {
-          metricas.registrarConexionFallida(
+        if (!autenticado) {
+          registrarFalloInicial(
             `Cliente ${indiceCliente + 1}: tiempo de espera agotado (${this.config.timeoutConexionMs} ms)`,
           );
           try {
@@ -80,63 +120,91 @@ export class EjecutorCargaWs {
           } catch {
             // Ignora errores al forzar el cierre tras timeout.
           }
-          finalizarHandshake();
         }
       }, this.config.timeoutConexionMs);
 
       ws.on('open', () => {
-        clearTimeout(temporizador);
         if (this.cierreIniciado) {
+          clearTimeout(temporizador);
           ws.close();
           finalizarHandshake();
           return;
         }
 
-        conectado = true;
-        metricas.registrarConexionExitosa(indiceCliente);
-
-        const mensajeSuscripcion = this.protocolo.construirMensajeSuscripcion(indiceCliente);
-        if (mensajeSuscripcion !== null) {
-          ws.send(mensajeSuscripcion, (err) => {
-            if (err && !this.cierreIniciado) {
-              metricas.registrarDesconexionInesperada(
-                `Cliente ${indiceCliente + 1}: error al enviar suscripción (${err.message})`,
-              );
-            }
-          });
+        if (this.config.sinAuth) {
+          clearTimeout(temporizador);
+          autenticado = true;
+          metricas.registrarConexionExitosa(indiceCliente);
+          this.enviarSuscripciones(ws, indiceCliente, metricas);
+          finalizarHandshake();
+          return;
         }
 
-        finalizarHandshake();
+        const msgAuth = this.protocolo.construirMensajeAuth(tokenAcceso);
+        ws.send(msgAuth, (err) => {
+          if (err && !autenticado && !handshakeResuelto) {
+            clearTimeout(temporizador);
+            registrarFalloInicial(
+              `Cliente ${indiceCliente + 1}: error al enviar auth (${err.message})`,
+            );
+          }
+        });
       });
 
       ws.on('message', (datos) => {
         const recibidoMs = Date.now();
         const texto = convertirDatosATexto(datos);
         const resultado = this.protocolo.procesarMensaje(texto);
-        if (resultado.contabilizar) {
+
+        if (!autenticado && !this.config.sinAuth) {
+          if (resultado.tipo === 'auth.ok') {
+            clearTimeout(temporizador);
+            autenticado = true;
+            metricas.registrarConexionExitosa(indiceCliente);
+            this.enviarSuscripciones(ws, indiceCliente, metricas);
+            finalizarHandshake();
+            return;
+          }
+
+          if (resultado.tipo === 'error') {
+            clearTimeout(temporizador);
+            const detalle =
+              typeof resultado.datos?.message === 'string'
+                ? resultado.datos.message
+                : 'autenticación rechazada';
+            const codigo =
+              typeof resultado.datos?.code === 'string' ? resultado.datos.code : 'ERROR';
+            registrarFalloInicial(`Cliente ${indiceCliente + 1}: ${codigo} (${detalle})`);
+            try {
+              ws.close();
+            } catch {
+              // Ignora errores al cerrar tras rechazo.
+            }
+            return;
+          }
+        }
+
+        if (resultado.contabilizar && autenticado) {
           metricas.registrarMensaje(indiceCliente, resultado.enviadoMs, recibidoMs);
         }
       });
 
       ws.on('error', (err) => {
         clearTimeout(temporizador);
-        if (!conectado && !handshakeResuelto) {
-          metricas.registrarConexionFallida(`Cliente ${indiceCliente + 1}: ${err.message}`);
-          finalizarHandshake();
-        }
+        registrarFalloInicial(`Cliente ${indiceCliente + 1}: ${err.message}`);
       });
 
       ws.on('close', (codigo) => {
         clearTimeout(temporizador);
         this.sockets.delete(ws);
 
-        if (conectado && !this.cierreIniciado) {
+        if (autenticado && !this.cierreIniciado) {
           metricas.registrarDesconexionInesperada(
             `Cliente ${indiceCliente + 1}: desconexión inesperada (código ${codigo})`,
           );
-        } else if (!conectado && !handshakeResuelto) {
-          metricas.registrarConexionFallida(
-            `Cliente ${indiceCliente + 1}: conexión cerrada durante el enlace (código ${codigo})`,
+        } else if (!autenticado && !handshakeResuelto) {
+          registrarFalloInicial(
+            `Cliente ${indiceCliente + 1}: conexión cerrada antes de auth.ok (código ${codigo})`,
           );
         }
 
@@ -196,6 +264,8 @@ export class EjecutorCargaWs {
     const fechaInicioMs = Date.now();
     const promesasConexion: Promise<void>[] = [];
 
+    const tokenAcceso = await this.obtenerTokenParaCarga();
+
     const duracionTotalMs = Math.round(this.config.duracionSegundos * 1000);
     let temporizadorDuracion: NodeJS.Timeout | null = null;
     const esperaDuracion = new Promise<void>((resolve) => {
@@ -208,7 +278,7 @@ export class EjecutorCargaWs {
         if (this.cierreIniciado) {
           break;
         }
-        promesasConexion.push(this.abrirCliente(i, metricas));
+        promesasConexion.push(this.abrirCliente(i, tokenAcceso, metricas));
 
         if (i < this.config.clientes - 1 && this.config.escalonamientoMs > 0) {
           await esperarMs(this.config.escalonamientoMs);
@@ -235,7 +305,7 @@ export class EjecutorCargaWs {
       wsUrl: this.config.wsUrl,
       tipoEvento: this.config.tipoEvento,
       suscripcionActiva: this.protocolo.estaSuscripcionActiva(),
-      tokenConfigurado: Boolean(this.config.token),
+      tokenConfigurado: Boolean(tokenAcceso),
     });
   }
 }

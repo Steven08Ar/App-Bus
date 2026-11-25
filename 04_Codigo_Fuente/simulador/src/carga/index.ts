@@ -16,7 +16,7 @@ async function main(): Promise<void> {
   process.once('SIGTERM', detener);
 
   console.log(
-    `[carga] Iniciando prueba: ${config.clientes} clientes hacia ${config.wsUrl} durante ${config.duracionSegundos}s (escalonamiento ${config.escalonamientoMs} ms)...`,
+    `[carga] Iniciando prueba: ${config.clientes} clientes hacia ${config.wsUrl} durante ${config.duracionSegundos}s (escalonamiento ${config.escalonamientoMs} ms, rutas=${config.routeIds.length})...`,
   );
 
   const informe = await ejecutor.ejecutar();

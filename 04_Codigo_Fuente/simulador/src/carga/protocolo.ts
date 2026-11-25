@@ -2,6 +2,7 @@ export interface OpcionesProtocoloCarga {
   sinSuscripcion?: boolean;
   tipoSuscripcion?: string;
   suscripcionPersonalizada?: unknown | null;
+  routeIds?: readonly string[];
   tipoEvento?: string;
 }
 
@@ -9,6 +10,7 @@ export interface ResultadoMensajeCarga {
   contabilizar: boolean;
   enviadoMs: number | null;
   tipo: string | null;
+  datos: Record<string, unknown> | null;
 }
 
 function extraerTimestampMs(valor: unknown): number | null {
@@ -25,44 +27,67 @@ function extraerTimestampMs(valor: unknown): number | null {
 }
 
 /**
- * Aísla el formato de suscripción y extracción de marca de tiempo de los mensajes WebSocket
- * para ajustarlo cuando el contrato definitivo del backend esté cerrado.
+ * Aísla el contrato WebSocket del cliente de carga conforme a 02_Documentacion/API.md (§7):
+ * trama `auth`, suscripción `route.subscribe` y evento `bus.position.updated` (`lastPositionAt`).
  */
 export class ProtocoloCargaWs {
   private readonly sinSuscripcion: boolean;
   private readonly tipoSuscripcion: string;
   private readonly suscripcionPersonalizada: unknown | null;
+  private readonly routeIds: readonly string[];
   private readonly tipoEvento: string;
 
   constructor(opciones: OpcionesProtocoloCarga = {}) {
     this.sinSuscripcion = opciones.sinSuscripcion ?? false;
-    this.tipoSuscripcion = opciones.tipoSuscripcion ?? 'suscribir';
+    this.tipoSuscripcion = opciones.tipoSuscripcion ?? 'route.subscribe';
     this.suscripcionPersonalizada = opciones.suscripcionPersonalizada ?? null;
-    this.tipoEvento = opciones.tipoEvento ?? 'bus.posicion';
+    this.routeIds = opciones.routeIds ?? [];
+    this.tipoEvento = opciones.tipoEvento ?? 'bus.position.updated';
   }
 
   public estaSuscripcionActiva(): boolean {
     return !this.sinSuscripcion;
   }
 
-  public construirMensajeSuscripcion(indiceCliente: number): string | null {
+  public construirMensajeAuth(accessToken: string): string {
+    return JSON.stringify({
+      type: 'auth',
+      data: {
+        accessToken,
+      },
+    });
+  }
+
+  public construirMensajesSuscripcion(indiceCliente: number): string[] {
     if (this.sinSuscripcion) {
-      return null;
+      return [];
     }
 
     if (this.suscripcionPersonalizada !== null && this.suscripcionPersonalizada !== undefined) {
-      return typeof this.suscripcionPersonalizada === 'string'
-        ? this.suscripcionPersonalizada
-        : JSON.stringify(this.suscripcionPersonalizada);
+      const texto =
+        typeof this.suscripcionPersonalizada === 'string'
+          ? this.suscripcionPersonalizada
+          : JSON.stringify(this.suscripcionPersonalizada);
+      return [texto];
     }
 
-    return JSON.stringify({
-      type: this.tipoSuscripcion,
-      data: {
-        canal: 'buses',
-        clienteIndice: indiceCliente + 1,
-      },
-    });
+    if (this.routeIds.length > 0) {
+      return this.routeIds.slice(0, 10).map((routeId) =>
+        JSON.stringify({
+          type: this.tipoSuscripcion,
+          data: { routeId },
+        }),
+      );
+    }
+
+    return [
+      JSON.stringify({
+        type: this.tipoSuscripcion,
+        data: {
+          clienteIndice: indiceCliente + 1,
+        },
+      }),
+    ];
   }
 
   public procesarMensaje(textoCrudo: string): ResultadoMensajeCarga {
@@ -74,6 +99,7 @@ export class ProtocoloCargaWs {
           contabilizar: this.tipoEvento === '*',
           enviadoMs: null,
           tipo: null,
+          datos: null,
         };
       }
       objeto = parseado as Record<string, unknown>;
@@ -82,24 +108,28 @@ export class ProtocoloCargaWs {
         contabilizar: this.tipoEvento === '*',
         enviadoMs: null,
         tipo: null,
+        datos: null,
       };
     }
 
     const tipo = typeof objeto.type === 'string' ? objeto.type : null;
-    if (this.tipoEvento !== '*' && tipo !== this.tipoEvento) {
-      return {
-        contabilizar: false,
-        enviadoMs: null,
-        tipo,
-      };
-    }
-
     const datos =
       typeof objeto.data === 'object' && objeto.data !== null && !Array.isArray(objeto.data)
         ? (objeto.data as Record<string, unknown>)
         : null;
 
+    if (this.tipoEvento !== '*' && tipo !== this.tipoEvento) {
+      return {
+        contabilizar: false,
+        enviadoMs: null,
+        tipo,
+        datos,
+      };
+    }
+
     const enviadoMs =
+      extraerTimestampMs(datos?.lastPositionAt) ??
+      extraerTimestampMs(datos?.recordedAt) ??
       extraerTimestampMs(datos?.timestamp) ??
       extraerTimestampMs(datos?.enviadoEn) ??
       extraerTimestampMs(objeto.timestamp) ??
@@ -109,6 +139,7 @@ export class ProtocoloCargaWs {
       contabilizar: true,
       enviadoMs,
       tipo,
+      datos,
     };
   }
 }

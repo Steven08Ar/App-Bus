@@ -1,15 +1,73 @@
-# Inventario de datos personales
+# Inventario de datos personales (borrador)
 
-> A completar y mantener actualizado. Sirve para la política de privacidad, la seguridad y las solicitudes de las personas.
+> **BORRADOR.** Documento sujeto a revisión humana y asesoría legal antes de su aprobación o publicación.
+> No constituye asesoría jurídica. Donde existan dudas normativas se indica expresamente *"verificar con asesoría legal"*.
 
-| Dato | De quién | Para qué | Dónde se guarda | Cuánto tiempo | Quién accede |
-| --- | --- | --- | --- | --- | --- |
-| Nombre y correo | Usuarios | Cuenta | Base de datos | Mientras exista la cuenta | Administradores |
-| Posición del bus | Bus y conductor | Mostrar el bus | Base de datos | Por definir | Usuarios autorizados |
-| Posición del dispositivo | Usuarios (opcional) | Mostrar paradas cercanas | Solo en el dispositivo, si es posible | No se guarda | El propio usuario |
-| Token de avisos | Usuarios | Notificaciones | Base de datos | Hasta que desactive los avisos | Sistema |
-| Registros técnicos | Todos | Seguridad y errores | Servidor | Por definir | Equipo técnico |
-| Código QR personal | Usuarios (estudiantes) | Identificarse al subir al bus | Por definir | Por definir | El propio usuario y el perfil Bus al escanearlo |
-| Registro de abordaje (quién sube, a qué bus, cuándo) | Usuarios (estudiantes) | Registro de abordaje | Base de datos | Por definir (**revisión legal**) | Administradores |
+Este inventario describe los datos personales tratados por **App Bus** (aplicación web y móvil nativa para Android e iOS con un único backend compartido) en el área metropolitana de Bucaramanga. Sirve de base para la política de privacidad, los textos de autorización, las medidas de seguridad y la atención de solicitudes de los titulares.
 
-Principio: **recoger lo mínimo**. Si algo se puede hacer sin guardar un dato personal, no se guarda.
+---
+
+## 1. Principios aplicados (privacidad desde el diseño)
+
+- **Minimización:** solo se recolectan y conservan los datos estrictamente necesarios para operar cada perfil (`USUARIO`, `ADMIN` y `BUS`). Si una función puede ejecutarse en el dispositivo sin enviar información al servidor, no se transmite ni se almacena.
+- **Limitación de finalidad:** los datos de cuentas, ubicación, códigos QR y abordajes no se utilizan para fines comerciales, publicitarios ni ajenos al servicio de transporte universitario.
+- **Retención limitada y configurable:** las posiciones de los buses y los registros de abordaje tienen un plazo de conservación limitado, parametrizable mediante variables de entorno del backend.
+- **Datos sintéticos en desarrollo y pruebas:** está prohibido incluir posiciones reales de personas o buses, credenciales reales o registros reales de abordaje en el repositorio, ejemplos o entornos de prueba.
+- **Registros técnicos limpios:** los archivos de registro (logs) evitan almacenar datos personales innecesarios, contraseñas, tokens en texto plano o coordenadas privadas.
+
+---
+
+## 2. Inventario detallado por categoría de datos
+
+| Categoría | Datos concretos | Titular (de quién) | Finalidad (para qué) | Dónde se guarda / procesa | Quién accede | Plazo de retención |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Cuentas y perfiles (`USUARIO`, `ADMIN`, `BUS`)** | Identificador único (`uuid`), nombre completo, correo electrónico institucional o registrado, hash de contraseña (`Argon2`), rol asignado (`USUARIO`, `ADMIN`, `BUS`), estado de la cuenta (activa/inactiva) y fechas de creación/actualización (`UTC`) | Estudiantes, comunidad universitaria, administradores y conductores u operadores | Registro, autenticación, control de acceso por rol y gestión administrativa del servicio | Base de datos principal (PostgreSQL) | El propio titular (sus datos básicos), perfil `ADMIN` (gestión de cuentas y roles) y sistema | Mientras la cuenta permanezca activa o hasta solicitud de supresión, salvo obligaciones legales de conservación (*verificar con asesoría legal*) |
+| **Tokens de sesión y autenticación** | Token de acceso JWT de corta duración; token de refresco rotativo almacenado como hash criptográfico con fecha de emisión, expiración y revocación | Todos los usuarios con sesión iniciada (`USUARIO`, `ADMIN`, `BUS`) | Mantener la sesión iniciada de forma segura entre peticiones y permitir el cierre o revocación de sesiones | JWT en memoria/almacenamiento seguro del cliente (Android, iOS, web); hash del token de refresco en la base de datos | Sistema de autenticación (el propio usuario al operar su sesión) | JWT: minutos (caducidad corta). Token de refresco: mientras dure la sesión o hasta rotación/revocación (ver opciones de purga de tokens revocados en sección 3) |
+| **Posición del bus y su relación con el conductor** | Coordenadas (`lat`, `lng`), marca de tiempo (`UTC`), identificador del vehículo/bus, identificador del viaje activo y vínculo con la cuenta de perfil `BUS` que inicia y transmite el recorrido | Conductor u operador autenticado con el perfil `BUS` (la ubicación del bus durante el turno permite identificar o hacer identificable al conductor asignado al vehículo) | Mostrar en tiempo real el recorrido y ubicación del bus a usuarios con sesión iniciada y calcular horas estimadas de llegada a las paradas | Transmitido por API y WebSocket estándar (`/ws`) desde el celular del conductor; última posición y/o traza en base de datos (PostgreSQL + PostGIS) | Usuarios autenticados (`USUARIO`) ven la posición del bus sin ver datos personales del conductor; `ADMIN` administra vehículos, viajes y asignaciones | Limitado y configurable (ver opciones en sección 3; al cerrar el viaje se detiene el envío) |
+| **Ubicación del dispositivo del pasajero** | Coordenadas GPS del dispositivo del usuario | Estudiantes y comunidad universitaria (`USUARIO`), solo si otorgan el permiso opcional en el sistema operativo | Centrar el mapa y mostrar las paradas más cercanas al usuario | Procesada localmente en el teléfono o navegador (Android, iOS, web); **no se envía ni se guarda en el backend** | Exclusivamente el propio usuario en su dispositivo | No se almacena (efímera en memoria mientras la pantalla está activa) |
+| **Código QR dinámico firmado** | Carga útil temporal con identificador de cuenta (`uuid`), marca de tiempo de emisión y expiración en segundos, y firma criptográfica `Ed25519` | Estudiantes y comunidad universitaria (`USUARIO`) | Acreditar la identidad del pasajero al abordar el bus evitando capturas de pantalla o falsificaciones | Generado bajo demanda en backend o cliente y mostrado en pantalla; validado criptográficamente en el perfil `BUS` (incluso sin conexión mediante clave pública) | El propio `USUARIO` (en su pantalla) y el perfil `BUS` al momento del escaneo | No se almacena como historial independiente; caduca en segundos (solo queda el registro de abordaje si la lectura es válida) |
+| **Registros de abordaje** | Identificador del registro (`uuid`), identificador del estudiante (`USUARIO`), identificador del bus y del viaje (`BUS`), fecha y hora exacta del escaneo (`UTC`), estado de validación y marca de sincronización | Estudiantes (`USUARIO`) que abordan el bus y personal del perfil `BUS` que realiza la lectura | Control de ingreso al bus universitario, verificación operativa de uso del servicio y generación de estadísticas agregadas | Temporalmente en almacenamiento protegido del dispositivo `BUS` si se escanea sin conexión; posteriormente sincronizado y guardado en la base de datos del backend | Perfil `BUS` solo para capturar y sincronizar en curso; perfil `ADMIN` con acceso restringido para consulta operativa | Limitado y configurable por variable de entorno (ver opciones en sección 3; *verificar con asesoría legal*) |
+| **Avisos y notificaciones** | Token o identificador de notificación del dispositivo (Android/iOS/web) y preferencias de avisos configuradas (paradas o rutas de interés) | `USUARIO` (y eventualmente `BUS` o `ADMIN` si reciben alertas operativas) | Enviar notificaciones cuando el bus se aproxime a una parada elegida o avisos del servicio | Base de datos del backend y servicios de entrega de notificaciones de cada plataforma (Apple/Google/navegador) | Sistema automatizado de envíos y `ADMIN` para avisos generales del servicio | Hasta que el usuario desactive los avisos, revoque el permiso o cierre/elimine su cuenta |
+| **Registros técnicos y de seguridad (logs)** | Dirección IP de origen, fecha y hora (`UTC`), método y ruta de la petición, código de respuesta HTTP, identificadores de error y eventos de seguridad (ej. intentos fallidos de inicio de sesión o firmas inválidas) | Todos los perfiles (`USUARIO`, `ADMIN`, `BUS`) y visitantes que consulten el servidor | Detectar fallos técnicos, prevenir abusos de la API, investigar incidentes y proteger la integridad del sistema | Archivos de registro del servidor y/o herramienta de monitoreo del entorno de alojamiento | Equipo técnico y personal autorizado de administración de infraestructura | Limitado según opción elegida (ver sección 3); sin almacenar contraseñas, tokens completos ni payloads de QR |
+| **Solicitudes de privacidad y ejercicio de derechos** | Nombre del titular, correo de contacto, identificador de cuenta (si aplica), tipo de petición (consulta, actualización, rectificación, supresión, revocación), descripción, fecha de radicación, evidencia de respuesta y fecha de cierre | Cualquier titular cuyos datos sean tratados por el sistema | Atender y demostrar el cumplimiento oportuno de los derechos de consulta, rectificación, supresión y revocación | Registro interno de atención de solicitudes (canal de privacidad y repositorio documental restringido) | Responsable del tratamiento y personal designado para trámites de privacidad | Según los términos de conservación de pruebas legales y prescripción aplicables en Colombia (*verificar con asesoría legal*) |
+
+---
+
+## 3. Nota específica sobre el perfil `BUS` y la relación conductor–ubicación
+
+Aunque los pasajeros ven en el mapa la posición de un vehículo ("Bus 1", "Ruta X"), la fuente de esa posición es el teléfono móvil del conductor o del operador asignado con sesión iniciada bajo el rol `BUS`. Por esta razón:
+
+1. **Es dato personal del conductor mientras el viaje esté activo:** la secuencia de coordenadas y horas permite conocer la ubicación física de la persona que opera el celular.
+2. **Aislamiento frente a los pasajeros:** la API pública para el perfil `USUARIO` debe exponer únicamente la posición y datos del bus/ruta, sin incluir el nombre, correo ni identificador personal del conductor.
+3. **Límite temporal estricto:** la aplicación del perfil `BUS` solo debe capturar y transmitir ubicación cuando el conductor inicie activamente un recorrido o turno, deteniendo el envío al finalizar el viaje o cerrar sesión.
+4. **Almacenamiento sin conexión de abordajes:** si el dispositivo `BUS` escanea códigos QR en zonas sin cobertura, los registros pendientes de sincronización deben permanecer protegidos en el dispositivo el menor tiempo posible y borrarse de la memoria local apenas se confirme su recepción en el backend.
+
+---
+
+## 4. Opciones de retención de datos (para decisión del dueño y verificación legal)
+
+La arquitectura prevé plazos de retención limitados y configurables por variable de entorno. A continuación se presentan opciones con sus ventajas y desventajas **sin tomar una decisión**, para que el dueño del proyecto decida con apoyo de asesoría legal.
+
+### 4.1. Historial de posiciones del bus y recorridos
+
+| Opción | Descripción | Ventajas | Desventajas |
+| --- | --- | --- | --- |
+| **Opción A · Efímero (24 a 48 horas)** | Solo se conserva la última posición en memoria/caché y las trazas del día o de las últimas 48 horas para depuración inmediata. | Mínima exposición de la ubicación histórica del conductor; menor uso de almacenamiento y base de datos más ligera; reduce el impacto ante una filtración. | Impide analizar retrasos históricos, verificar quejas de semanas anteriores o calcular estimaciones de llegada basadas en estadísticas históricas. |
+| **Opción B · Operativo corto (7 a 30 días)** | Se conservan las posiciones de los viajes entre 7 y 30 días y luego se eliminan automáticamente. | Permite revisar incidencias recientes, desvíos o reclamos de servicio del mes en curso y ajustar tiempos de parada sin acumular historiales largos. | Mantiene durante varias semanas trazas vinculables a turnos de conductores; exige tareas automáticas confiables de borrado. |
+| **Opción C · Mixta (traza detallada 7 días + resumen anonimizado semestral)** | Las coordenadas exactas vinculadas al viaje se eliminan a los 7 días, conservando únicamente promedios agregados por ruta y franja horaria sin identificador de conductor ni usuario. | Equilibra la privacidad del conductor con la mejora del servicio y la planificación académica por semestre. | Mayor complejidad técnica (requiere procesos de agregación/anonimización verificados para asegurar que no sea reidentificable). |
+
+### 4.2. Registros de abordaje por código QR
+
+| Opción | Descripción | Ventajas | Desventajas |
+| --- | --- | --- | --- |
+| **Opción A · Corto plazo (24 a 72 horas)** | Se conserva el registro individual de quién subió solo durante 1 a 3 días para validar sincronizaciones tardías y resolver incidentes del día; luego se elimina o se reduce a un conteo numérico anónimo de pasajeros por viaje. | Máxima protección de los desplazamientos diarios de los estudiantes; minimiza el riesgo de perfilamiento de rutinas personales. | No permite auditorías individuales de semanas o meses anteriores si la universidad o un estudiante requiere soporte histórico detallado. |
+| **Opción B · Corto operativo (30 días)** | Los registros individuales se conservan durante un mes calendario y posteriormente se eliminan o anonimizan en conteos totales. | Cubre revisiones administrativas mensuales, pérdida de objetos o reclamos dentro del mes sin acumular el historial de toda la carrera. | Conserva durante 30 días el historial identificable de viajes de cada estudiante, lo cual aumenta la sensibilidad de la base de datos. |
+| **Opción C · Ciclo académico (semestre, con disociación al cierre)** | Se mantienen durante el periodo académico vigente y al finalizar el semestre se eliminan los datos personales dejando solo métricas estadísticas globales (*verificar con asesoría legal si existe una finalidad institucional que lo justifique*). | Permite evaluar la demanda del transporte universitario durante todo el semestre por cohorte o ruta. | Alto impacto en privacidad si se conserva la relación estudiante–hora–ruta durante meses; podría resultar excesivo frente al principio de minimización (*verificar con asesoría legal*). |
+
+### 4.3. Registros técnicos (logs), tokens revocados y solicitudes de privacidad
+
+| Tipo de dato | Opción A | Opción B | Consideración legal |
+| --- | --- | --- | --- |
+| **Logs de servidor y seguridad** | **7 a 15 días:** mínima conservación de direcciones IP; útil solo para fallos recientes. | **30 a 90 días:** facilita investigar incidentes de seguridad o abuso reiterado de la API, pero conserva direcciones IP por más tiempo. | *Verificar con asesoría legal* si existe un plazo mínimo recomendado para prevención o respuesta a incidentes informáticos. |
+| **Tokens de refresco expirados o revocados** | **Eliminación inmediata o cada 24 horas** tras su caducidad/revocación. | **7 días** para detectar reutilización anómala de tokens rotados y bloquear sesiones comprometidas. | Dato estrictamente técnico de seguridad; conviene minimizar su retención al máximo. |
+| **Solicitudes de privacidad y prueba de autorización** | N/A (no conviene borrar de inmediato) | **Conservación mientras dure la relación con el usuario más el plazo legal de prueba o prescripción aplicable.** | *Verificar con asesoría legal* cuánto tiempo deben guardarse la evidencia de consentimiento y las respuestas a peticiones de titulares en Colombia. |

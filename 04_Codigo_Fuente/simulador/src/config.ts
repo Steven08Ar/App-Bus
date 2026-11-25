@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ConfigSimulador, ModoSalida } from './tipos';
 
-function cargarEnvLocal(rutaArchivo: string): void {
+export function cargarEnvLocal(rutaArchivo: string): void {
   if (!fs.existsSync(rutaArchivo)) {
     return;
   }
@@ -55,14 +55,6 @@ function parsearModo(valor: string | undefined): ModoSalida {
   throw new Error(`Modo no válido "${valor}". Usa: consola, http o ws.`);
 }
 
-function parsearMetodoHttp(valor: string | undefined): 'POST' | 'PUT' | 'PATCH' {
-  const metodo = (valor ?? 'POST').toUpperCase();
-  if (metodo === 'POST' || metodo === 'PUT' || metodo === 'PATCH') {
-    return metodo;
-  }
-  throw new Error(`Método HTTP no válido "${valor}". Usa: POST, PUT o PATCH.`);
-}
-
 export function parsearArgumentos(argv: readonly string[]): Record<string, string> {
   const resultado: Record<string, string> = {};
   for (let i = 0; i < argv.length; i += 1) {
@@ -106,6 +98,14 @@ export function cargarConfiguracion(
     cli.datos ?? process.env.SIMULADOR_RUTA_DATOS ?? './datos',
   );
 
+  const tamanoLote = leerEnteroOpcional(cli.lote ?? process.env.SIMULADOR_HTTP_LOTE, 'lote') ?? 1;
+  if (tamanoLote > 200) {
+    throw new Error(`El parámetro lote no puede superar 200 (recibido: ${tamanoLote}).`);
+  }
+
+  const precisionMetros =
+    leerNumeroOpcional(cli.precision ?? process.env.SIMULADOR_PRECISION_METROS, 'precision') ?? 10;
+
   return {
     modo,
     intervaloMs,
@@ -114,11 +114,13 @@ export function cargarConfiguracion(
     pasosMaximos,
     rutaDatos,
     urlBase: cli.url ?? process.env.SIMULADOR_URL_BASE ?? 'http://localhost:3000',
-    endpointPosicion:
-      cli.endpoint ?? process.env.SIMULADOR_ENDPOINT_POSICION ?? '/api/v1/buses/{busId}/posicion',
-    metodoHttp: parsearMetodoHttp(cli.metodo ?? process.env.SIMULADOR_METODO_HTTP),
     wsUrl: cli['ws-url'] ?? process.env.SIMULADOR_WS_URL ?? 'ws://localhost:3000/ws',
-    wsTipoMensaje: cli['ws-tipo'] ?? process.env.SIMULADOR_WS_TIPO_MENSAJE ?? 'bus.posicion',
     token: cli.token ?? process.env.SIMULADOR_TOKEN ?? '',
+    refreshToken: cli['refresh-token'] ?? process.env.SIMULADOR_REFRESH_TOKEN ?? '',
+    email: cli.email ?? process.env.SIMULADOR_BUS_EMAIL ?? '',
+    password: cli.password ?? process.env.SIMULADOR_BUS_PASSWORD ?? '',
+    tripId: cli['trip-id'] ?? process.env.SIMULADOR_TRIP_ID ?? '',
+    tamanoLote,
+    precisionMetros,
   };
 }

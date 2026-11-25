@@ -1,0 +1,5 @@
+# Informes generados por pruebas de carga
+informe*.json
+reporte*.json
+carga-*.json
+informes/

@@ -8,6 +8,10 @@
     "build": "tsc -p tsconfig.json",
     "start": "tsx src/index.ts",
     "start:dist": "node dist/index.js",
+    "carga": "tsx src/carga/index.ts",
+    "carga:dist": "node dist/carga/index.js",
+    "servidor-falso": "tsx src/carga/servidorFalsoCli.ts",
+    "servidor-falso:dist": "node dist/carga/servidorFalsoCli.js",
     "test": "jest"
   },
   "dependencies": {

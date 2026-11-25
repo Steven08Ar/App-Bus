@@ -3,6 +3,7 @@
 ## Decidido
 - Un **backend único** que atiende a Android, iOS y la web.
 - Aplicaciones móviles con **diseño nativo** por plataforma.
+- Tres perfiles: **Usuario**, **Administrador** y **Bus** (escaneo del QR de abordaje).
 
 ## Pendiente de decidir
 - Cómo se construyen las apps: dos apps nativas (Kotlin y Swift) o un framework multiplataforma adaptado a cada sistema.
@@ -12,8 +13,8 @@
 
 ## Esquema general (a completar)
 ```
-[App del conductor / GPS del bus] --> [Backend: API + tiempo real] <-- [Android] [iOS] [Web]
-                                              |
+[Bus: escaneo QR / posición] --> [Backend: API + tiempo real] <-- [Usuario: Android, iOS, web]
+                                              |              <-- [Administrador: panel web]
                                        [Base de datos]   [Mapa propio]
 ```
 

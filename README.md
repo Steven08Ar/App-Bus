@@ -8,6 +8,14 @@ llegada estimada) en el área metropolitana de Bucaramanga.
 - **Un solo backend** compartido por Android, iOS y la web.
 - Proyecto **no comercial**, con protección de los datos personales desde el diseño.
 
+## Perfiles
+
+| Perfil | Qué hace |
+| --- | --- |
+| **Usuario** | Ve la ubicación, las paradas y las rutas de los diferentes buses, y presenta su código QR al subir al bus. |
+| **Administrador** | Administra todo: rutas, paradas, buses, usuarios, roles y la configuración general. |
+| **Bus** | Escanea el QR de los estudiantes que suben al bus para el registro de abordaje. |
+
 > **Estado: definición.** Todavía no hay código ni arquitectura decidida.
 
 ## Estructura

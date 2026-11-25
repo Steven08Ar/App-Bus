@@ -1,0 +1,146 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "ruta",
+        "id": "00000000-0000-4000-8000-000000000103",
+        "codigo": "R-FICT-03",
+        "nombre": "Enlace Occidente Girón Ficticio",
+        "descripcion": "Ruta ficticia de prueba entre el sector de Girón y Bucaramanga.",
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-73.1720, 7.0680],
+          [-73.1650, 7.0740],
+          [-73.1580, 7.0805],
+          [-73.1510, 7.0870],
+          [-73.1445, 7.0935],
+          [-73.1375, 7.1005],
+          [-73.1310, 7.1065],
+          [-73.1260, 7.1120],
+          [-73.1225, 7.1160],
+          [-73.1205, 7.1190],
+          [-73.1195, 7.1205],
+          [-73.1160, 7.1245],
+          [-73.1125, 7.1285]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001301",
+        "rutaId": "00000000-0000-4000-8000-000000000103",
+        "orden": 1,
+        "nombre": "Parque Occidente Simulado",
+        "tiempoEsperaSegundos": 15,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1720, 7.0680]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001302",
+        "rutaId": "00000000-0000-4000-8000-000000000103",
+        "orden": 2,
+        "nombre": "Puerto Río Ficticio",
+        "tiempoEsperaSegundos": 10,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1580, 7.0805]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001303",
+        "rutaId": "00000000-0000-4000-8000-000000000103",
+        "orden": 3,
+        "nombre": "Vía Transversal Prueba",
+        "tiempoEsperaSegundos": 12,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1445, 7.0935]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001304",
+        "rutaId": "00000000-0000-4000-8000-000000000103",
+        "orden": 4,
+        "nombre": "Mirador Oeste Demo",
+        "tiempoEsperaSegundos": 10,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1310, 7.1065]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001305",
+        "rutaId": "00000000-0000-4000-8000-000000000103",
+        "orden": 5,
+        "nombre": "Nudo Metropolitano Ficticio",
+        "tiempoEsperaSegundos": 12,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1225, 7.1160]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001306",
+        "rutaId": "00000000-0000-4000-8000-000000000103",
+        "orden": 6,
+        "nombre": "Sede Central Simulada",
+        "tiempoEsperaSegundos": 20,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1195, 7.1205]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001307",
+        "rutaId": "00000000-0000-4000-8000-000000000103",
+        "orden": 7,
+        "nombre": "Cierre Circuito Occidente Demo",
+        "tiempoEsperaSegundos": 15,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1125, 7.1285]
+      }
+    }
+  ]
+}

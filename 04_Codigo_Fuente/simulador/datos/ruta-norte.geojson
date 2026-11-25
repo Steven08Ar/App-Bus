@@ -1,0 +1,146 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "ruta",
+        "id": "00000000-0000-4000-8000-000000000101",
+        "codigo": "R-FICT-01",
+        "nombre": "Circuito Norte Ficticio",
+        "descripcion": "Ruta ficticia de prueba en el sector norte de Bucaramanga.",
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-73.1285, 7.1520],
+          [-73.1240, 7.1475],
+          [-73.1205, 7.1430],
+          [-73.1180, 7.1390],
+          [-73.1160, 7.1355],
+          [-73.1135, 7.1310],
+          [-73.1110, 7.1270],
+          [-73.1150, 7.1235],
+          [-73.1195, 7.1205],
+          [-73.1235, 7.1260],
+          [-73.1255, 7.1325],
+          [-73.1270, 7.1415],
+          [-73.1280, 7.1490]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001101",
+        "rutaId": "00000000-0000-4000-8000-000000000101",
+        "orden": 1,
+        "nombre": "Terminal Prueba Norte",
+        "tiempoEsperaSegundos": 15,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1285, 7.1520]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001102",
+        "rutaId": "00000000-0000-4000-8000-000000000101",
+        "orden": 2,
+        "nombre": "Glorieta Ejemplo A",
+        "tiempoEsperaSegundos": 10,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1205, 7.1430]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001103",
+        "rutaId": "00000000-0000-4000-8000-000000000101",
+        "orden": 3,
+        "nombre": "Avenida Simulada 1",
+        "tiempoEsperaSegundos": 12,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1160, 7.1355]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001104",
+        "rutaId": "00000000-0000-4000-8000-000000000101",
+        "orden": 4,
+        "nombre": "Parque Ficticio Centro",
+        "tiempoEsperaSegundos": 15,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1110, 7.1270]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001105",
+        "rutaId": "00000000-0000-4000-8000-000000000101",
+        "orden": 5,
+        "nombre": "Estación Campus Demo",
+        "tiempoEsperaSegundos": 20,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1195, 7.1205]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001106",
+        "rutaId": "00000000-0000-4000-8000-000000000101",
+        "orden": 6,
+        "nombre": "Diagonal Prueba B",
+        "tiempoEsperaSegundos": 10,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1255, 7.1325]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001107",
+        "rutaId": "00000000-0000-4000-8000-000000000101",
+        "orden": 7,
+        "nombre": "Retorno Norte Simulado",
+        "tiempoEsperaSegundos": 15,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1280, 7.1490]
+      }
+    }
+  ]
+}

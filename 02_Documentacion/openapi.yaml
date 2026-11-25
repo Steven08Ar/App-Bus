@@ -1,0 +1,50 @@
+openapi: 3.0.0
+paths:
+  /api/v1/health:
+    get:
+      operationId: HealthController_check
+      parameters: []
+      responses:
+        "200":
+          description: Servicio operativo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponseDto"
+        "503":
+          description: Base de datos no disponible
+      summary: Verifica el estado del servicio y la base de datos
+      tags:
+        - Salud
+info:
+  title: App Bus API
+  description: API central y servicio en tiempo real para el seguimiento de buses
+    universitarios en el área metropolitana de Bucaramanga.
+  version: 1.0.0
+  contact: {}
+tags: []
+servers: []
+components:
+  securitySchemes:
+    bearer:
+      scheme: bearer
+      bearerFormat: JWT
+      type: http
+      description: Token de acceso JWT obtenido al iniciar sesión
+  schemas:
+    HealthResponseDto:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        database:
+          type: string
+          example: up
+        timestamp:
+          type: string
+          example: 2026-11-25T23:40:00.000Z
+      required:
+        - status
+        - database
+        - timestamp

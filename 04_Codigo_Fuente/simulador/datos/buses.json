@@ -1,0 +1,33 @@
+{
+  "ficticio": true,
+  "aviso": "Datos inventados exclusivamente para pruebas de desarrollo. No corresponden a buses ni placas reales.",
+  "buses": [
+    {
+      "id": "00000000-0000-4000-8000-000000000201",
+      "placa": "TST-001",
+      "etiqueta": "Bus Simulado Norte",
+      "rutaId": "00000000-0000-4000-8000-000000000101",
+      "velocidadKmh": 32,
+      "capacidad": 40,
+      "ficticio": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000202",
+      "placa": "TST-002",
+      "etiqueta": "Bus Simulado Sur",
+      "rutaId": "00000000-0000-4000-8000-000000000102",
+      "velocidadKmh": 36,
+      "capacidad": 40,
+      "ficticio": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000203",
+      "placa": "TST-003",
+      "etiqueta": "Bus Simulado Occidente",
+      "rutaId": "00000000-0000-4000-8000-000000000103",
+      "velocidadKmh": 30,
+      "capacidad": 40,
+      "ficticio": true
+    }
+  ]
+}

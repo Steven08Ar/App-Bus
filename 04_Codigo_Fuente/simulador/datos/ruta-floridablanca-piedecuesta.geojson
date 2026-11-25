@@ -1,0 +1,163 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "ruta",
+        "id": "00000000-0000-4000-8000-000000000102",
+        "codigo": "R-FICT-02",
+        "nombre": "Corredor Sur Metropolitano Ficticio",
+        "descripcion": "Ruta ficticia de prueba entre Piedecuesta, Floridablanca y Bucaramanga.",
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-73.0520, 6.9880],
+          [-73.0580, 6.9990],
+          [-73.0660, 7.0120],
+          [-73.0740, 7.0260],
+          [-73.0810, 7.0410],
+          [-73.0890, 7.0540],
+          [-73.0960, 7.0645],
+          [-73.1010, 7.0750],
+          [-73.1055, 7.0840],
+          [-73.1095, 7.0940],
+          [-73.1125, 7.1040],
+          [-73.1155, 7.1120],
+          [-73.1175, 7.1185],
+          [-73.1195, 7.1205]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001201",
+        "rutaId": "00000000-0000-4000-8000-000000000102",
+        "orden": 1,
+        "nombre": "Cabecera Sur Simulada",
+        "tiempoEsperaSegundos": 15,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.0520, 6.9880]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001202",
+        "rutaId": "00000000-0000-4000-8000-000000000102",
+        "orden": 2,
+        "nombre": "Sector Valle Ficticio",
+        "tiempoEsperaSegundos": 10,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.0660, 7.0120]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001203",
+        "rutaId": "00000000-0000-4000-8000-000000000102",
+        "orden": 3,
+        "nombre": "Enlace Colina Demo",
+        "tiempoEsperaSegundos": 12,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.0810, 7.0410]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001204",
+        "rutaId": "00000000-0000-4000-8000-000000000102",
+        "orden": 4,
+        "nombre": "Plaza Floridablanca Prueba",
+        "tiempoEsperaSegundos": 15,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.0960, 7.0645]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001205",
+        "rutaId": "00000000-0000-4000-8000-000000000102",
+        "orden": 5,
+        "nombre": "Puente Sur Simulado",
+        "tiempoEsperaSegundos": 10,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1055, 7.0840]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001206",
+        "rutaId": "00000000-0000-4000-8000-000000000102",
+        "orden": 6,
+        "nombre": "Acceso Meseta Demo",
+        "tiempoEsperaSegundos": 12,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1125, 7.1040]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001207",
+        "rutaId": "00000000-0000-4000-8000-000000000102",
+        "orden": 7,
+        "nombre": "Corredor Universitario Ficticio",
+        "tiempoEsperaSegundos": 15,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1175, 7.1185]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "tipo": "parada",
+        "id": "00000000-0000-4000-8000-000000001208",
+        "rutaId": "00000000-0000-4000-8000-000000000102",
+        "orden": 8,
+        "nombre": "Terminal Campus Prueba",
+        "tiempoEsperaSegundos": 20,
+        "ficticio": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-73.1195, 7.1205]
+      }
+    }
+  ]
+}

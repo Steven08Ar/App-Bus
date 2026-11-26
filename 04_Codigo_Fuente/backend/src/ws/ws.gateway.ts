@@ -39,14 +39,14 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     try {
-      const payload = await this.accessTokenService.verifyToken(token);
+      const user = await this.accessTokenService.verifyActiveUser(token);
       if (client.readyState !== WebSocket.OPEN) {
         return;
       }
 
       const context: WsClientContext = {
-        userId: payload.sub,
-        role: payload.role,
+        userId: user.userId,
+        role: user.role,
       };
       this.clients.set(client, context);
 

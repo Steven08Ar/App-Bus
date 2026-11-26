@@ -40,6 +40,44 @@ interface EstadoClienteWs {
   temporizadorAuth: NodeJS.Timeout | null;
 }
 
+interface ParadaAdminFalsa {
+  id: string;
+  code: string;
+  name: string;
+  addressHint: string | null;
+  location: { lat: number; lng: number };
+  isActive: boolean;
+}
+
+interface RutaAdminFalsa {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  colorHex: string;
+  geometry: { type: string; coordinates: unknown[] };
+  isActive: boolean;
+  stops: Array<{ stopId: string; sequence: number; estimatedOffsetSeconds: number }>;
+}
+
+interface UsuarioAdminFalso {
+  id: string;
+  name: string;
+  email: string;
+  password: string;
+  role: 'USUARIO' | 'BUS' | 'ADMIN';
+  isActive: boolean;
+}
+
+interface BusAdminFalso {
+  id: string;
+  code: string;
+  plate: string;
+  capacity: number;
+  assignedOperatorUserId: string | null;
+  isActive: boolean;
+}
+
 class AdaptadorDifusionWs implements AdaptadorTransporte {
   public readonly nombre = 'difusion-ws-falsa';
   private readonly alEmitir: (evento: EventoPosicion) => void;
@@ -125,6 +163,10 @@ export class ServidorWsFalso {
   private readonly viajes = new Map<string, RegistroViajeFalso>();
   private readonly viajesInternosPorBus = new Map<string, string>();
   private readonly estadosWs = new Map<WebSocket, EstadoClienteWs>();
+  public readonly paradasAdmin = new Map<string, ParadaAdminFalsa>();
+  public readonly rutasAdmin = new Map<string, RutaAdminFalsa>();
+  public readonly usuariosAdmin = new Map<string, UsuarioAdminFalso>();
+  public readonly busesAdmin = new Map<string, BusAdminFalso>();
 
   public loginsRecibidos = 0;
   public refrescosRecibidos = 0;
@@ -283,11 +325,48 @@ export class ServidorWsFalso {
 
     if (metodo === 'POST' && urlSinQuery === '/api/v1/auth/login') {
       const cuerpo = await leerCuerpoJson(req);
-      const email = typeof cuerpo.email === 'string' ? cuerpo.email : '';
+      const email = typeof cuerpo.email === 'string' ? cuerpo.email.trim().toLowerCase() : '';
       const password = typeof cuerpo.password === 'string' ? cuerpo.password : '';
 
+      const usuarioRegistrado = Array.from(this.usuariosAdmin.values()).find(
+        (u) => u.email.toLowerCase() === email,
+      );
+
+      if (usuarioRegistrado) {
+        if (!usuarioRegistrado.isActive) {
+          responderJson(res, 403, {
+            statusCode: 403,
+            error: 'Forbidden',
+            message: 'Usuario inactivo',
+          });
+          return;
+        }
+        if (usuarioRegistrado.password !== password) {
+          responderJson(res, 401, {
+            statusCode: 401,
+            error: 'Unauthorized',
+            message: 'Credenciales inválidas',
+          });
+          return;
+        }
+
+        this.loginsRecibidos += 1;
+        const par = this.emitirParTokens();
+        responderJson(res, 200, {
+          ...par,
+          user: {
+            id: usuarioRegistrado.id,
+            name: usuarioRegistrado.name,
+            email: usuarioRegistrado.email,
+            role: usuarioRegistrado.role,
+            isActive: usuarioRegistrado.isActive,
+          },
+        });
+        return;
+      }
+
       if (
-        (this.emailEsperado && email !== this.emailEsperado) ||
+        (this.emailEsperado && email !== this.emailEsperado.toLowerCase()) ||
         (this.passwordEsperada && password !== this.passwordEsperada)
       ) {
         responderJson(res, 401, {
@@ -505,11 +584,331 @@ export class ServidorWsFalso {
       return;
     }
 
+    if (await this.manejarRutasAdminHttp(req, res, metodo, urlSinQuery)) {
+      return;
+    }
+
     responderJson(res, 404, {
       statusCode: 404,
       error: 'Not Found',
       message: `Ruta no encontrada: ${metodo} ${urlSinQuery}`,
     });
+  }
+
+  private obtenerPaginacion(urlCompleta: string): {
+    page: number;
+    limit: number;
+    params: URLSearchParams;
+  } {
+    const parsed = new URL(urlCompleta, 'http://127.0.0.1');
+    const page = Math.max(1, Number(parsed.searchParams.get('page') ?? '1') || 1);
+    const limit = Math.min(100, Math.max(1, Number(parsed.searchParams.get('limit') ?? '20') || 20));
+    return { page, limit, params: parsed.searchParams };
+  }
+
+  private async manejarRutasAdminHttp(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    metodo: string,
+    urlSinQuery: string,
+  ): Promise<boolean> {
+    const { page, limit, params } = this.obtenerPaginacion(req.url ?? '/');
+
+    if (metodo === 'GET' && urlSinQuery === '/api/v1/admin/stops') {
+      const todos = Array.from(this.paradasAdmin.values());
+      const inicio = (page - 1) * limit;
+      responderJson(res, 200, {
+        items: todos.slice(inicio, inicio + limit),
+        total: todos.length,
+        page,
+        limit,
+      });
+      return true;
+    }
+
+    if (metodo === 'POST' && urlSinQuery === '/api/v1/admin/stops') {
+      const cuerpo = await leerCuerpoJson(req);
+      const code = typeof cuerpo.code === 'string' ? cuerpo.code.trim() : '';
+      const name = typeof cuerpo.name === 'string' ? cuerpo.name.trim() : '';
+      const location = cuerpo.location as { lat?: number; lng?: number } | undefined;
+
+      if (!code || !name || typeof location?.lat !== 'number' || typeof location?.lng !== 'number') {
+        responderJson(res, 400, {
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'code, name y location { lat, lng } son obligatorios',
+        });
+        return true;
+      }
+
+      const duplicada = Array.from(this.paradasAdmin.values()).some(
+        (s) => s.code.toUpperCase() === code.toUpperCase(),
+      );
+      if (duplicada) {
+        responderJson(res, 409, {
+          statusCode: 409,
+          error: 'Conflict',
+          message: `La parada con código ${code} ya existe`,
+        });
+        return true;
+      }
+
+      const parada: ParadaAdminFalsa = {
+        id: randomUUID(),
+        code,
+        name,
+        addressHint: typeof cuerpo.addressHint === 'string' ? cuerpo.addressHint : null,
+        location: { lat: location.lat, lng: location.lng },
+        isActive: cuerpo.isActive !== false,
+      };
+      this.paradasAdmin.set(parada.id, parada);
+      responderJson(res, 201, parada);
+      return true;
+    }
+
+    if (metodo === 'GET' && urlSinQuery === '/api/v1/admin/routes') {
+      const todas = Array.from(this.rutasAdmin.values());
+      const inicio = (page - 1) * limit;
+      responderJson(res, 200, {
+        items: todas.slice(inicio, inicio + limit),
+        total: todas.length,
+        page,
+        limit,
+      });
+      return true;
+    }
+
+    if (metodo === 'POST' && urlSinQuery === '/api/v1/admin/routes') {
+      const cuerpo = await leerCuerpoJson(req);
+      const code = typeof cuerpo.code === 'string' ? cuerpo.code.trim() : '';
+      const name = typeof cuerpo.name === 'string' ? cuerpo.name.trim() : '';
+      const geometry = cuerpo.geometry as { type?: string; coordinates?: unknown[] } | undefined;
+
+      if (
+        !code ||
+        !name ||
+        geometry?.type !== 'LineString' ||
+        !Array.isArray(geometry.coordinates) ||
+        geometry.coordinates.length < 2
+      ) {
+        responderJson(res, 400, {
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'code, name y geometry LineString son obligatorios',
+        });
+        return true;
+      }
+
+      const duplicada = Array.from(this.rutasAdmin.values()).some(
+        (r) => r.code.toUpperCase() === code.toUpperCase(),
+      );
+      if (duplicada) {
+        responderJson(res, 409, {
+          statusCode: 409,
+          error: 'Conflict',
+          message: `La ruta con código ${code} ya existe`,
+        });
+        return true;
+      }
+
+      const ruta: RutaAdminFalsa = {
+        id: randomUUID(),
+        code,
+        name,
+        description: typeof cuerpo.description === 'string' ? cuerpo.description : null,
+        colorHex: typeof cuerpo.colorHex === 'string' ? cuerpo.colorHex : '#0F766E',
+        geometry: { type: 'LineString', coordinates: geometry.coordinates },
+        isActive: cuerpo.isActive !== false,
+        stops: [],
+      };
+      this.rutasAdmin.set(ruta.id, ruta);
+      responderJson(res, 201, ruta);
+      return true;
+    }
+
+    const matchRouteStops = /^\/api\/v1\/admin\/routes\/([^/]+)\/stops$/.exec(urlSinQuery);
+    if (metodo === 'PUT' && matchRouteStops) {
+      const routeId = decodeURIComponent(matchRouteStops[1]);
+      const ruta = this.rutasAdmin.get(routeId);
+      if (!ruta) {
+        responderJson(res, 404, {
+          statusCode: 404,
+          error: 'Not Found',
+          message: 'Ruta no encontrada',
+        });
+        return true;
+      }
+
+      const cuerpo = await leerCuerpoJson(req);
+      const stops = Array.isArray(cuerpo.stops)
+        ? (cuerpo.stops as Array<{
+            stopId?: unknown;
+            sequence?: unknown;
+            estimatedOffsetSeconds?: unknown;
+          }>)
+        : null;
+
+      if (!stops) {
+        responderJson(res, 400, {
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'stops debe ser un arreglo',
+        });
+        return true;
+      }
+
+      const normalizadas: Array<{
+        stopId: string;
+        sequence: number;
+        estimatedOffsetSeconds: number;
+      }> = [];
+
+      for (let i = 0; i < stops.length; i += 1) {
+        const item = stops[i];
+        const stopId = typeof item.stopId === 'string' ? item.stopId : '';
+        const sequence = Number(item.sequence);
+        const estimatedOffsetSeconds = Number(item.estimatedOffsetSeconds ?? 0);
+
+        if (!this.paradasAdmin.has(stopId) || sequence !== i + 1) {
+          responderJson(res, 400, {
+            statusCode: 400,
+            error: 'Bad Request',
+            message: 'Secuencia o stopId inválido',
+          });
+          return true;
+        }
+        normalizadas.push({ stopId, sequence, estimatedOffsetSeconds });
+      }
+
+      ruta.stops = normalizadas;
+      responderJson(res, 200, { routeId, stops: normalizadas });
+      return true;
+    }
+
+    if (metodo === 'GET' && urlSinQuery === '/api/v1/admin/users') {
+      const roleFiltro = params.get('role');
+      const todos = Array.from(this.usuariosAdmin.values())
+        .filter((u) => !roleFiltro || u.role === roleFiltro)
+        .map(({ password: _password, ...sinClave }) => sinClave);
+      const inicio = (page - 1) * limit;
+      responderJson(res, 200, {
+        items: todos.slice(inicio, inicio + limit),
+        total: todos.length,
+        page,
+        limit,
+      });
+      return true;
+    }
+
+    if (metodo === 'POST' && urlSinQuery === '/api/v1/admin/users') {
+      const cuerpo = await leerCuerpoJson(req);
+      const name = typeof cuerpo.name === 'string' ? cuerpo.name.trim() : '';
+      const email = typeof cuerpo.email === 'string' ? cuerpo.email.trim().toLowerCase() : '';
+      const password = typeof cuerpo.password === 'string' ? cuerpo.password : '';
+      const role = cuerpo.role as 'USUARIO' | 'BUS' | 'ADMIN';
+
+      if (!name || !email || password.length < 8 || !['USUARIO', 'BUS', 'ADMIN'].includes(role)) {
+        responderJson(res, 400, {
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'Datos inválidos al crear usuario',
+        });
+        return true;
+      }
+
+      const duplicado = Array.from(this.usuariosAdmin.values()).some(
+        (u) => u.email.toLowerCase() === email,
+      );
+      if (duplicado) {
+        responderJson(res, 409, {
+          statusCode: 409,
+          error: 'Conflict',
+          message: `El correo ${email} ya existe`,
+        });
+        return true;
+      }
+
+      const usuario: UsuarioAdminFalso = {
+        id: randomUUID(),
+        name,
+        email,
+        password,
+        role,
+        isActive: cuerpo.isActive !== false,
+      };
+      this.usuariosAdmin.set(usuario.id, usuario);
+      const { password: _password, ...respuesta } = usuario;
+      responderJson(res, 201, respuesta);
+      return true;
+    }
+
+    if (metodo === 'GET' && urlSinQuery === '/api/v1/admin/buses') {
+      const todos = Array.from(this.busesAdmin.values());
+      const inicio = (page - 1) * limit;
+      responderJson(res, 200, {
+        items: todos.slice(inicio, inicio + limit),
+        total: todos.length,
+        page,
+        limit,
+      });
+      return true;
+    }
+
+    if (metodo === 'POST' && urlSinQuery === '/api/v1/admin/buses') {
+      const cuerpo = await leerCuerpoJson(req);
+      const code = typeof cuerpo.code === 'string' ? cuerpo.code.trim() : '';
+      const plate = typeof cuerpo.plate === 'string' ? cuerpo.plate.trim().toUpperCase() : '';
+      const capacity = Number(cuerpo.capacity ?? 40);
+      const assignedOperatorUserId =
+        typeof cuerpo.assignedOperatorUserId === 'string' ? cuerpo.assignedOperatorUserId : null;
+
+      if (!code || !plate || !Number.isInteger(capacity) || capacity <= 0) {
+        responderJson(res, 400, {
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'code, plate y capacity son obligatorios',
+        });
+        return true;
+      }
+
+      const duplicado = Array.from(this.busesAdmin.values()).some(
+        (b) => b.code.toUpperCase() === code.toUpperCase() || b.plate.toUpperCase() === plate,
+      );
+      if (duplicado) {
+        responderJson(res, 409, {
+          statusCode: 409,
+          error: 'Conflict',
+          message: 'Bus duplicado por código o placa',
+        });
+        return true;
+      }
+
+      if (assignedOperatorUserId) {
+        const operador = this.usuariosAdmin.get(assignedOperatorUserId);
+        if (!operador || operador.role !== 'BUS') {
+          responderJson(res, 422, {
+            statusCode: 422,
+            error: 'Unprocessable Entity',
+            message: 'El operador asignado debe tener rol BUS',
+          });
+          return true;
+        }
+      }
+
+      const bus: BusAdminFalso = {
+        id: randomUUID(),
+        code,
+        plate,
+        capacity,
+        assignedOperatorUserId,
+        isActive: cuerpo.isActive !== false,
+      };
+      this.busesAdmin.set(bus.id, bus);
+      responderJson(res, 201, bus);
+      return true;
+    }
+
+    return false;
   }
 
   private manejarMensajeWs(emisor: WebSocket, raw: WebSocket.RawData): void {

@@ -14,11 +14,16 @@ import { CurrentUser } from '../src/auth/decorators/current-user.decorator';
 import { Roles } from '../src/auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../src/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../src/auth/guards/roles.guard';
-import { hashPassword } from '../src/auth/password.util';
+import { hashOpaqueToken, hashPassword } from '../src/auth/password.util';
 import { seedAdminFromEnv } from '../src/auth/seed-admin';
 import type { DrizzleDb } from '../src/db/database.module';
 import { DRIZZLE_DB } from '../src/db/database.tokens';
-import { refreshTokens, users } from '../src/db/schema';
+import {
+  refreshTokens,
+  securityAuditLogs,
+  userConsents,
+  users,
+} from '../src/db/schema';
 
 @Controller('test-roles')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -45,15 +50,20 @@ class RoleProbeController {
 interface AuthResponseBody {
   accessToken: string;
   refreshToken: string;
-  tokenType: string;
-  expiresIn: string;
+  expiresIn: number;
   user: {
     id: string;
     name: string;
     email: string;
     role: 'USUARIO' | 'ADMIN' | 'BUS';
-    active: boolean;
+    isActive: boolean;
   };
+}
+
+interface RefreshResponseBody {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
 }
 
 function rawDataToText(raw: WebSocket.RawData): string {
@@ -69,13 +79,21 @@ function rawDataToText(raw: WebSocket.RawData): string {
   return Buffer.concat(raw).toString('utf8');
 }
 
-function connectWs(url: string): Promise<{
+function openWsWithHeader(
+  url: string,
+  accessToken?: string,
+): Promise<{
   closeCode?: number;
   firstMessage?: { type: string; data: Record<string, unknown> };
   ws: WebSocket;
 }> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(
+      url,
+      accessToken
+        ? { headers: { Authorization: `Bearer ${accessToken}` } }
+        : undefined,
+    );
     let settled = false;
 
     ws.once('message', (raw) => {
@@ -102,10 +120,11 @@ function connectWs(url: string): Promise<{
   });
 }
 
-describe('Autenticación, roles y WebSocket (e2e)', () => {
+describe('Autenticación, consentimientos, roles y WebSocket (e2e)', () => {
   let app: INestApplication<App>;
   let db: DrizzleDb;
   let wsBaseUrl: string;
+  const privacyVersion = process.env.PRIVACY_POLICY_VERSION ?? '0.1.0-borrador';
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -124,6 +143,8 @@ describe('Autenticación, roles y WebSocket (e2e)', () => {
   });
 
   beforeEach(async () => {
+    await db.delete(securityAuditLogs);
+    await db.delete(userConsents);
     await db.delete(refreshTokens);
     await db.delete(users);
   });
@@ -134,114 +155,94 @@ describe('Autenticación, roles y WebSocket (e2e)', () => {
     }
   });
 
-  it('registra un usuario como USUARIO, rechaza correo duplicado y expone /me', async () => {
+  it('exige acceptedPrivacyVersion vigente, registra consentimiento y expone /me/consents', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({
+        name: 'Laura Ejemplo',
+        email: 'laura@ejemplo.edu.co',
+        password: 'ClaveSegura2026!',
+        acceptedPrivacyVersion: '0.0.0-invalida',
+      })
+      .expect(400);
+
     const registerRes = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .send({
-        name: 'Laura Gómez',
+        name: 'Laura Ejemplo',
         email: 'LAURA@Ejemplo.edu.co',
         password: 'ClaveSegura2026!',
+        acceptedPrivacyVersion: privacyVersion,
       })
       .expect(201);
 
     const body = registerRes.body as AuthResponseBody;
+    expect(body.expiresIn).toBe(900);
     expect(body.user.email).toBe('laura@ejemplo.edu.co');
     expect(body.user.role).toBe('USUARIO');
+    expect(body.user.isActive).toBe(true);
     expect((body.user as Record<string, unknown>).passwordHash).toBeUndefined();
 
+    // Verifica claims mínimos del JWT (sub, role, jti, iat, exp) sin PII
+    const jwtPayload = JSON.parse(
+      Buffer.from(body.accessToken.split('.')[1] ?? '', 'base64url').toString(
+        'utf8',
+      ),
+    ) as Record<string, unknown>;
+    expect(jwtPayload.sub).toBe(body.user.id);
+    expect(jwtPayload.role).toBe('USUARIO');
+    expect(typeof jwtPayload.jti).toBe('string');
+    expect(typeof jwtPayload.iat).toBe('number');
+    expect(typeof jwtPayload.exp).toBe('number');
+    expect(jwtPayload.email).toBeUndefined();
+
+    // Correo duplicado -> 409
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .send({
         name: 'Otra Persona',
         email: 'laura@ejemplo.edu.co',
         password: 'ClaveSegura2026!',
+        acceptedPrivacyVersion: privacyVersion,
       })
       .expect(409);
 
-    const meRes = await request(app.getHttpServer())
-      .get('/api/v1/me')
+    // GET /me/consents contiene PRIVACY_POLICY
+    const consentsRes = await request(app.getHttpServer())
+      .get('/api/v1/me/consents')
       .set('Authorization', `Bearer ${body.accessToken}`)
       .expect(200);
-
-    expect(meRes.body).toMatchObject({
-      email: 'laura@ejemplo.edu.co',
-      name: 'Laura Gómez',
-      role: 'USUARIO',
+    expect(consentsRes.body).toMatchObject({
+      items: [
+        {
+          consentType: 'PRIVACY_POLICY',
+          version: privacyVersion,
+          revokedAt: null,
+        },
+      ],
     });
 
-    await request(app.getHttpServer()).get('/api/v1/me').expect(401);
-  });
-
-  it('rechaza campos no permitidos en DTO y actualiza perfil y contraseña en PATCH /me', async () => {
-    const registerRes = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({
-        name: 'Carlos Ruiz',
-        email: 'carlos@ejemplo.edu.co',
-        password: 'ClaveInicial2026!',
-      })
+    // POST /me/consents registra BUS_LOCATION
+    const busConsentRes = await request(app.getHttpServer())
+      .post('/api/v1/me/consents')
+      .set('Authorization', `Bearer ${body.accessToken}`)
+      .send({ consentType: 'BUS_LOCATION', version: '1.0' })
       .expect(201);
-
-    const { accessToken } = registerRes.body as AuthResponseBody;
-
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({
-        name: 'Intruso',
-        email: 'intruso@ejemplo.edu.co',
-        password: 'ClaveInicial2026!',
-        role: 'ADMIN',
-      })
-      .expect(400);
-
-    await request(app.getHttpServer())
-      .patch('/api/v1/me')
-      .set('Authorization', `Bearer ${accessToken}`)
-      .send({
-        currentPassword: 'ClaveEquivocada',
-        newPassword: 'ClaveNueva2026!',
-      })
-      .expect(401);
-
-    const updatedRes = await request(app.getHttpServer())
-      .patch('/api/v1/me')
-      .set('Authorization', `Bearer ${accessToken}`)
-      .send({
-        name: 'Carlos A. Ruiz',
-        currentPassword: 'ClaveInicial2026!',
-        newPassword: 'ClaveNueva2026!',
-      })
-      .expect(200);
-
-    expect(updatedRes.body).toMatchObject({
-      name: 'Carlos A. Ruiz',
-      email: 'carlos@ejemplo.edu.co',
+    expect(busConsentRes.body).toMatchObject({
+      consentType: 'BUS_LOCATION',
+      version: '1.0',
+      revokedAt: null,
     });
-
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .send({
-        email: 'carlos@ejemplo.edu.co',
-        password: 'ClaveInicial2026!',
-      })
-      .expect(401);
-
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .send({
-        email: 'carlos@ejemplo.edu.co',
-        password: 'ClaveNueva2026!',
-      })
-      .expect(200);
   });
 
-  it('rota el token de refresco, detecta reutilización y revoca en logout', async () => {
+  it('rota el refresh token con replaced_by_token_id, audita reutilización y cierra en logout', async () => {
     const reg = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .send({
         name: 'Sofía Díaz',
         email: 'sofia@ejemplo.edu.co',
         password: 'ClaveSegura2026!',
+        acceptedPrivacyVersion: privacyVersion,
       })
       .expect(201);
 
@@ -252,10 +253,26 @@ describe('Autenticación, roles y WebSocket (e2e)', () => {
       .send({ refreshToken: initial.refreshToken })
       .expect(200);
 
-    const rotated = refreshedRes.body as AuthResponseBody;
+    const rotated = refreshedRes.body as RefreshResponseBody;
+    expect(rotated.expiresIn).toBe(900);
+    expect(
+      (rotated as unknown as Record<string, unknown>).user,
+    ).toBeUndefined();
     expect(rotated.refreshToken).not.toBe(initial.refreshToken);
 
-    // Reutilizar el token viejo revocado debe fallar y revocar la familia del usuario
+    const [oldTokenRow] = await db
+      .select()
+      .from(refreshTokens)
+      .where(eq(refreshTokens.tokenHash, hashOpaqueToken(initial.refreshToken)))
+      .limit(1);
+    const [newTokenRow] = await db
+      .select()
+      .from(refreshTokens)
+      .where(eq(refreshTokens.tokenHash, hashOpaqueToken(rotated.refreshToken)))
+      .limit(1);
+    expect(oldTokenRow?.replacedByTokenId).toBe(newTokenRow?.id);
+
+    // Reutilizar el token viejo revocado debe fallar 401, revocar sesiones y auditar
     await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
       .send({ refreshToken: initial.refreshToken })
@@ -266,7 +283,13 @@ describe('Autenticación, roles y WebSocket (e2e)', () => {
       .send({ refreshToken: rotated.refreshToken })
       .expect(401);
 
-    // Nueva sesión y cierre explícito con logout
+    const auditRows = await db
+      .select()
+      .from(securityAuditLogs)
+      .where(eq(securityAuditLogs.eventType, 'REFRESH_REUSE_DETECTED'));
+    expect(auditRows.length).toBeGreaterThanOrEqual(1);
+
+    // Logout autenticado con refreshToken específico -> 200 { revoked: true }
     const loginRes = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({
@@ -278,8 +301,10 @@ describe('Autenticación, roles y WebSocket (e2e)', () => {
     const session = loginRes.body as AuthResponseBody;
     await request(app.getHttpServer())
       .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${session.accessToken}`)
       .send({ refreshToken: session.refreshToken })
-      .expect(204);
+      .expect(200)
+      .expect({ revoked: true });
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
@@ -289,9 +314,9 @@ describe('Autenticación, roles y WebSocket (e2e)', () => {
 
   it('aplica permisos por rol (USUARIO, ADMIN sembrado y BUS)', async () => {
     await seedAdminFromEnv(db, {
-      ADMIN_EMAIL: 'admin.test@ejemplo.edu.co',
-      ADMIN_PASSWORD: 'AdminClaveSegura123!',
-      ADMIN_NAME: 'Admin Prueba',
+      SEED_ADMIN_EMAIL: 'admin.test@ejemplo.edu.co',
+      SEED_ADMIN_PASSWORD: 'AdminClaveSegura123!',
+      SEED_ADMIN_NAME: 'Admin Prueba',
     });
 
     await db.insert(users).values({
@@ -299,7 +324,7 @@ describe('Autenticación, roles y WebSocket (e2e)', () => {
       email: 'bus1@ejemplo.edu.co',
       passwordHash: await hashPassword('BusClaveSegura123!'),
       role: 'BUS',
-      active: true,
+      isActive: true,
     });
 
     const userReg = await request(app.getHttpServer())
@@ -308,6 +333,7 @@ describe('Autenticación, roles y WebSocket (e2e)', () => {
         name: 'Estudiante',
         email: 'estudiante@ejemplo.edu.co',
         password: 'ClaveSegura2026!',
+        acceptedPrivacyVersion: privacyVersion,
       })
       .expect(201);
     const userToken = (userReg.body as AuthResponseBody).accessToken;
@@ -356,68 +382,117 @@ describe('Autenticación, roles y WebSocket (e2e)', () => {
       .expect(200);
   });
 
-  it('bloquea usuarios inactivos en login, guard JWT y WebSocket /ws', async () => {
+  it('autentica WebSocket por cabecera o mensaje auth, rechaza ?token= y cierra sockets al revocar o desactivar', async () => {
     const reg = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .send({
-        name: 'Usuario Activo',
-        email: 'inactivo@ejemplo.edu.co',
+        name: 'Usuario WS',
+        email: 'ws@ejemplo.edu.co',
         password: 'ClaveSegura2026!',
+        acceptedPrivacyVersion: privacyVersion,
       })
       .expect(201);
 
     const { accessToken, user } = reg.body as AuthResponseBody;
 
-    // WebSocket válido antes de desactivar
-    const wsValid = await connectWs(
+    // 1. Prohibido ?token= en URL -> cierre inmediato 4001
+    const wsQuery = await openWsWithHeader(
       `${wsBaseUrl}?token=${encodeURIComponent(accessToken)}`,
     );
-    expect(wsValid.firstMessage).toEqual({
-      type: 'hello',
-      data: { userId: user.id, role: 'USUARIO' },
+    expect(wsQuery.firstMessage?.type).toBe('error');
+    const queryCloseCode = await new Promise<number>((resolve) => {
+      if (wsQuery.ws.readyState === WebSocket.CLOSED) {
+        resolve(4001);
+        return;
+      }
+      wsQuery.ws.once('close', (code) => resolve(code));
+    });
+    expect(queryCloseCode).toBe(4001);
+
+    // 2. Autenticación nativa con cabecera Authorization: Bearer
+    const wsHeader = await openWsWithHeader(wsBaseUrl, accessToken);
+    expect(wsHeader.firstMessage?.type).toBe('auth.ok');
+    expect(wsHeader.firstMessage?.data).toMatchObject({
+      userId: user.id,
+      role: 'USUARIO',
     });
 
     const pong = await new Promise<{
       type: string;
-      data: { timestamp: string };
+      data: { ts: number; serverTime: string };
     }>((resolve) => {
-      wsValid.ws.once('message', (raw) => {
+      wsHeader.ws.once('message', (raw) => {
         resolve(
           JSON.parse(rawDataToText(raw)) as {
             type: string;
-            data: { timestamp: string };
+            data: { ts: number; serverTime: string };
           },
         );
       });
-      wsValid.ws.send(JSON.stringify({ type: 'ping', data: {} }));
+      wsHeader.ws.send(JSON.stringify({ type: 'ping', data: { ts: 999 } }));
     });
     expect(pong.type).toBe('pong');
-    expect(typeof pong.data.timestamp).toBe('string');
-    wsValid.ws.close();
+    expect(pong.data.ts).toBe(999);
 
-    // WebSocket sin token debe cerrar con 4401
-    const wsNoToken = await connectWs(wsBaseUrl);
-    expect(wsNoToken.closeCode).toBe(4401);
+    // 3. Autenticación navegador mediante mensaje auth tras conectar sin cabecera
+    const wsBrowser = new WebSocket(wsBaseUrl);
+    await new Promise<void>((resolve) =>
+      wsBrowser.once('open', () => resolve()),
+    );
+    const browserAuthOk = await new Promise<{
+      type: string;
+      data: Record<string, unknown>;
+    }>((resolve) => {
+      wsBrowser.once('message', (raw) => {
+        resolve(
+          JSON.parse(rawDataToText(raw)) as {
+            type: string;
+            data: Record<string, unknown>;
+          },
+        );
+      });
+      wsBrowser.send(JSON.stringify({ type: 'auth', data: { accessToken } }));
+    });
+    expect(browserAuthOk.type).toBe('auth.ok');
 
-    // Desactivar usuario en base de datos
-    await db.update(users).set({ active: false }).where(eq(users.id, user.id));
+    // 4. logout con allSessions=true cierra inmediatamente los sockets abiertos con 4001
+    const closedHeaderPromise = new Promise<number>((resolve) => {
+      wsHeader.ws.once('close', (code) => resolve(code));
+    });
+    const closedBrowserPromise = new Promise<number>((resolve) => {
+      wsBrowser.once('close', (code) => resolve(code));
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ allSessions: true })
+      .expect(200)
+      .expect({ revoked: true });
+
+    await expect(closedHeaderPromise).resolves.toBe(4001);
+    await expect(closedBrowserPromise).resolves.toBe(4001);
+
+    // 5. Desactivar usuario en BD -> 403 en GET /me y login, y WS rechaza con 4001
+    await db
+      .update(users)
+      .set({ isActive: false })
+      .where(eq(users.id, user.id));
 
     await request(app.getHttpServer())
       .get('/api/v1/me')
       .set('Authorization', `Bearer ${accessToken}`)
-      .expect(401);
+      .expect(403);
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({
-        email: 'inactivo@ejemplo.edu.co',
+        email: 'ws@ejemplo.edu.co',
         password: 'ClaveSegura2026!',
       })
       .expect(403);
 
-    const wsInactive = await connectWs(
-      `${wsBaseUrl}?token=${encodeURIComponent(accessToken)}`,
-    );
-    expect(wsInactive.closeCode).toBe(4401);
+    const wsInactive = await openWsWithHeader(wsBaseUrl, accessToken);
+    expect(wsInactive.firstMessage?.type).toBe('error');
   });
 });

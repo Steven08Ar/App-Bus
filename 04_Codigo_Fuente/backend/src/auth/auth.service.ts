@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -7,13 +8,16 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService, JwtSignOptions } from '@nestjs/jwt';
-import { and, eq, isNull } from 'drizzle-orm';
+import { JwtService } from '@nestjs/jwt';
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import { SecurityAuditService } from '../audit/security-audit.service';
 import type { DrizzleDb } from '../db/database.module';
 import { DRIZZLE_DB } from '../db/database.tokens';
-import { refreshTokens, UserRecord, users } from '../db/schema';
-import { AccessTokenPayload, UserProfile } from './auth.types';
+import { refreshTokens, userConsents, UserRecord, users } from '../db/schema';
+import { WsSessionRegistry } from '../ws/ws-session.registry';
+import { AccessTokenPayload, UserConsentItem, UserProfile } from './auth.types';
 import {
+  CreateConsentDto,
   LoginDto,
   LogoutDto,
   RefreshTokenDto,
@@ -30,12 +34,19 @@ import {
 export interface AuthSessionResult {
   accessToken: string;
   refreshToken: string;
-  tokenType: 'Bearer';
-  expiresIn: string;
+  expiresIn: number;
   user: UserProfile;
 }
 
+export interface RefreshSessionResult {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+}
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+class ConcurrentTokenReuseError extends Error {}
 
 @Injectable()
 export class AuthService {
@@ -43,9 +54,20 @@ export class AuthService {
     @Inject(DRIZZLE_DB) private readonly db: DrizzleDb,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly auditService: SecurityAuditService,
+    private readonly wsSessionRegistry: WsSessionRegistry,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthSessionResult> {
+    const currentPolicyVersion = this.configService.getOrThrow<string>(
+      'PRIVACY_POLICY_VERSION',
+    );
+    if (dto.acceptedPrivacyVersion.trim() !== currentPolicyVersion) {
+      throw new BadRequestException(
+        'Debes aceptar la versión vigente de la política de privacidad',
+      );
+    }
+
     const email = dto.email.trim().toLowerCase();
     const name = dto.name.trim();
 
@@ -60,24 +82,44 @@ export class AuthService {
     }
 
     const passwordHash = await hashPassword(dto.password);
+    const now = new Date();
+    const refreshToken = generateOpaqueToken();
+    const tokenHash = hashOpaqueToken(refreshToken);
+    const expiresAt = this.computeRefreshExpiration(now);
 
     let createdUser: UserRecord;
     try {
-      const [inserted] = await this.db
-        .insert(users)
-        .values({
-          name,
-          email,
-          passwordHash,
-          role: 'USUARIO',
-          active: true,
-        })
-        .returning();
+      createdUser = await this.db.transaction(async (tx) => {
+        const [inserted] = await tx
+          .insert(users)
+          .values({
+            name,
+            email,
+            passwordHash,
+            role: 'USUARIO',
+            isActive: true,
+          })
+          .returning();
 
-      if (!inserted) {
-        throw new Error('No se pudo crear el usuario');
-      }
-      createdUser = inserted;
+        if (!inserted) {
+          throw new Error('No se pudo crear el usuario');
+        }
+
+        await tx.insert(userConsents).values({
+          userId: inserted.id,
+          consentType: 'PRIVACY_POLICY',
+          version: currentPolicyVersion,
+          acceptedAt: now,
+        });
+
+        await tx.insert(refreshTokens).values({
+          userId: inserted.id,
+          tokenHash,
+          expiresAt,
+        });
+
+        return inserted;
+      });
     } catch (error) {
       if (this.isPgUniqueViolation(error)) {
         throw new ConflictException('El correo electrónico ya está registrado');
@@ -85,10 +127,17 @@ export class AuthService {
       throw error;
     }
 
-    return this.createSession(createdUser);
+    const { accessToken, expiresIn } = await this.signAccessToken(createdUser);
+
+    return {
+      accessToken,
+      refreshToken,
+      expiresIn,
+      user: this.toUserProfile(createdUser),
+    };
   }
 
-  async login(dto: LoginDto): Promise<AuthSessionResult> {
+  async login(dto: LoginDto, clientIp?: string): Promise<AuthSessionResult> {
     const email = dto.email.trim().toLowerCase();
 
     const [user] = await this.db
@@ -98,6 +147,13 @@ export class AuthService {
       .limit(1);
 
     if (!user) {
+      await this.auditService.record({
+        eventType: 'LOGIN_FAILED',
+        targetType: 'user',
+        outcome: 'FAILURE',
+        ip: clientIp,
+        metadata: { reason: 'unknown_account' },
+      });
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
@@ -106,17 +162,38 @@ export class AuthService {
       dto.password,
     );
     if (!passwordMatches) {
+      await this.auditService.record({
+        eventType: 'LOGIN_FAILED',
+        targetType: 'user',
+        targetId: user.id,
+        outcome: 'FAILURE',
+        ip: clientIp,
+        metadata: { reason: 'invalid_password' },
+      });
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
-    if (!user.active) {
+    if (!user.isActive) {
+      await this.auditService.record({
+        actorUserId: user.id,
+        actorRole: user.role,
+        eventType: 'LOGIN_FAILED',
+        targetType: 'user',
+        targetId: user.id,
+        outcome: 'BLOCKED',
+        ip: clientIp,
+        metadata: { reason: 'inactive_account' },
+      });
       throw new ForbiddenException('La cuenta de usuario está inactiva');
     }
 
     return this.createSession(user);
   }
 
-  async refresh(dto: RefreshTokenDto): Promise<AuthSessionResult> {
+  async refresh(
+    dto: RefreshTokenDto,
+    clientIp?: string,
+  ): Promise<RefreshSessionResult> {
     const tokenHash = hashOpaqueToken(dto.refreshToken);
     const now = new Date();
 
@@ -135,16 +212,19 @@ export class AuthService {
     }
 
     if (found.token.revokedAt !== null) {
-      await this.revokeAllUserTokens(found.user.id, now);
-      throw new UnauthorizedException('Token de refresco revocado');
+      await this.handleRefreshReuse(found.user, found.token.id, now, clientIp);
     }
 
     if (found.token.expiresAt <= now) {
       throw new UnauthorizedException('Token de refresco expirado');
     }
 
-    if (!found.user.active) {
+    if (!found.user.isActive) {
       await this.revokeAllUserTokens(found.user.id, now);
+      this.wsSessionRegistry.disconnectUser(
+        found.user.id,
+        'La cuenta de usuario está inactiva',
+      );
       throw new ForbiddenException('La cuenta de usuario está inactiva');
     }
 
@@ -152,34 +232,49 @@ export class AuthService {
     const nextTokenHash = hashOpaqueToken(nextRefreshToken);
     const nextExpiresAt = this.computeRefreshExpiration(now);
 
-    const rotated = await this.db.transaction(async (tx) => {
-      const [revokedOld] = await tx
-        .update(refreshTokens)
-        .set({ revokedAt: now })
-        .where(
-          and(
-            eq(refreshTokens.id, found.token.id),
-            isNull(refreshTokens.revokedAt),
-          ),
-        )
-        .returning({ id: refreshTokens.id });
+    try {
+      await this.db.transaction(async (tx) => {
+        const [insertedNew] = await tx
+          .insert(refreshTokens)
+          .values({
+            userId: found.user.id,
+            tokenHash: nextTokenHash,
+            expiresAt: nextExpiresAt,
+          })
+          .returning({ id: refreshTokens.id });
 
-      if (!revokedOld) {
-        return false;
-      }
+        if (!insertedNew) {
+          throw new Error('No se pudo emitir el nuevo token de refresco');
+        }
 
-      await tx.insert(refreshTokens).values({
-        userId: found.user.id,
-        tokenHash: nextTokenHash,
-        expiresAt: nextExpiresAt,
+        const [revokedOld] = await tx
+          .update(refreshTokens)
+          .set({
+            revokedAt: now,
+            replacedByTokenId: insertedNew.id,
+          })
+          .where(
+            and(
+              eq(refreshTokens.id, found.token.id),
+              isNull(refreshTokens.revokedAt),
+            ),
+          )
+          .returning({ id: refreshTokens.id });
+
+        if (!revokedOld) {
+          throw new ConcurrentTokenReuseError();
+        }
       });
-
-      return true;
-    });
-
-    if (!rotated) {
-      await this.revokeAllUserTokens(found.user.id, now);
-      throw new UnauthorizedException('Token de refresco revocado');
+    } catch (error) {
+      if (error instanceof ConcurrentTokenReuseError) {
+        await this.handleRefreshReuse(
+          found.user,
+          found.token.id,
+          now,
+          clientIp,
+        );
+      }
+      throw error;
     }
 
     const { accessToken, expiresIn } = await this.signAccessToken(found.user);
@@ -187,23 +282,40 @@ export class AuthService {
     return {
       accessToken,
       refreshToken: nextRefreshToken,
-      tokenType: 'Bearer',
       expiresIn,
-      user: this.toUserProfile(found.user),
     };
   }
 
-  async logout(dto: LogoutDto): Promise<void> {
+  async logout(userId: string, dto: LogoutDto): Promise<{ revoked: true }> {
+    const now = new Date();
+    if (dto.allSessions) {
+      await this.revokeAllUserTokens(userId, now);
+      this.wsSessionRegistry.disconnectUser(
+        userId,
+        'Sesión cerrada en todos los dispositivos',
+      );
+      return { revoked: true };
+    }
+
+    if (!dto.refreshToken || dto.refreshToken.trim().length === 0) {
+      throw new BadRequestException(
+        'Debes indicar refreshToken o allSessions=true',
+      );
+    }
+
     const tokenHash = hashOpaqueToken(dto.refreshToken);
     await this.db
       .update(refreshTokens)
-      .set({ revokedAt: new Date() })
+      .set({ revokedAt: now })
       .where(
         and(
           eq(refreshTokens.tokenHash, tokenHash),
+          eq(refreshTokens.userId, userId),
           isNull(refreshTokens.revokedAt),
         ),
       );
+
+    return { revoked: true };
   }
 
   async getProfile(userId: string): Promise<UserProfile> {
@@ -213,8 +325,11 @@ export class AuthService {
       .where(eq(users.id, userId))
       .limit(1);
 
-    if (!user || !user.active) {
+    if (!user) {
       throw new UnauthorizedException('Usuario no autorizado');
+    }
+    if (!user.isActive) {
+      throw new ForbiddenException('La cuenta de usuario está inactiva');
     }
 
     return this.toUserProfile(user);
@@ -241,18 +356,23 @@ export class AuthService {
       .where(eq(users.id, userId))
       .limit(1);
 
-    if (!user || !user.active) {
+    if (!user) {
       throw new UnauthorizedException('Usuario no autorizado');
     }
+    if (!user.isActive) {
+      throw new ForbiddenException('La cuenta de usuario está inactiva');
+    }
 
+    const now = new Date();
     const updates: Partial<typeof users.$inferInsert> = {
-      updatedAt: new Date(),
+      updatedAt: now,
     };
 
     if (dto.name !== undefined) {
       updates.name = dto.name.trim();
     }
 
+    let passwordChanged = false;
     if (dto.newPassword !== undefined && dto.currentPassword !== undefined) {
       const currentValid = await verifyPassword(
         user.passwordHash,
@@ -262,6 +382,7 @@ export class AuthService {
         throw new UnauthorizedException('La contraseña actual es incorrecta');
       }
       updates.passwordHash = await hashPassword(dto.newPassword);
+      passwordChanged = true;
     }
 
     const [updated] = await this.db
@@ -274,7 +395,105 @@ export class AuthService {
       throw new UnauthorizedException('Usuario no autorizado');
     }
 
+    if (passwordChanged) {
+      await this.revokeAllUserTokens(userId, now);
+      this.wsSessionRegistry.disconnectUser(userId, 'Contraseña actualizada');
+    }
+
     return this.toUserProfile(updated);
+  }
+
+  async getConsents(userId: string): Promise<UserConsentItem[]> {
+    const rows = await this.db
+      .select({
+        id: userConsents.id,
+        consentType: userConsents.consentType,
+        version: userConsents.version,
+        acceptedAt: userConsents.acceptedAt,
+        revokedAt: userConsents.revokedAt,
+      })
+      .from(userConsents)
+      .where(eq(userConsents.userId, userId))
+      .orderBy(desc(userConsents.acceptedAt));
+
+    return rows;
+  }
+
+  async acceptConsent(
+    userId: string,
+    dto: CreateConsentDto,
+  ): Promise<UserConsentItem> {
+    const version = dto.version.trim();
+    if (dto.consentType === 'PRIVACY_POLICY') {
+      const currentPolicyVersion = this.configService.getOrThrow<string>(
+        'PRIVACY_POLICY_VERSION',
+      );
+      if (version !== currentPolicyVersion) {
+        throw new BadRequestException(
+          'La versión de la política de privacidad no coincide con la vigente',
+        );
+      }
+    }
+
+    const now = new Date();
+    const created = await this.db.transaction(async (tx) => {
+      await tx
+        .update(userConsents)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(userConsents.userId, userId),
+            eq(userConsents.consentType, dto.consentType),
+            isNull(userConsents.revokedAt),
+          ),
+        );
+
+      const [inserted] = await tx
+        .insert(userConsents)
+        .values({
+          userId,
+          consentType: dto.consentType,
+          version,
+          acceptedAt: now,
+        })
+        .returning({
+          id: userConsents.id,
+          consentType: userConsents.consentType,
+          version: userConsents.version,
+          acceptedAt: userConsents.acceptedAt,
+          revokedAt: userConsents.revokedAt,
+        });
+
+      if (!inserted) {
+        throw new Error('No fue posible registrar el consentimiento');
+      }
+      return inserted;
+    });
+
+    return created;
+  }
+
+  private async handleRefreshReuse(
+    user: UserRecord,
+    tokenId: string,
+    when: Date,
+    clientIp?: string,
+  ): Promise<never> {
+    await this.revokeAllUserTokens(user.id, when);
+    this.wsSessionRegistry.disconnectUser(
+      user.id,
+      'Reutilización de token detectada',
+    );
+    await this.auditService.record({
+      actorUserId: user.id,
+      actorRole: user.role,
+      eventType: 'REFRESH_REUSE_DETECTED',
+      targetType: 'refresh_token',
+      targetId: tokenId,
+      outcome: 'BLOCKED',
+      ip: clientIp,
+    });
+    throw new UnauthorizedException('Token de refresco revocado');
   }
 
   private async createSession(user: UserRecord): Promise<AuthSessionResult> {
@@ -294,7 +513,6 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
-      tokenType: 'Bearer',
       expiresIn,
       user: this.toUserProfile(user),
     };
@@ -302,24 +520,23 @@ export class AuthService {
 
   private async signAccessToken(
     user: UserRecord,
-  ): Promise<{ accessToken: string; expiresIn: string }> {
-    const ttl = this.configService.getOrThrow<string>('JWT_ACCESS_TTL');
+  ): Promise<{ accessToken: string; expiresIn: number }> {
+    const expiresIn = this.configService.getOrThrow<number>(
+      'JWT_ACCESS_TTL_SECONDS',
+    );
     const secret = this.configService.getOrThrow<string>('JWT_ACCESS_SECRET');
     const payload: AccessTokenPayload = {
       sub: user.id,
       role: user.role,
+      jti: crypto.randomUUID(),
     };
-
-    const expiresIn: JwtSignOptions['expiresIn'] = /^\d+$/.test(ttl)
-      ? Number(ttl)
-      : (ttl as JwtSignOptions['expiresIn']);
 
     const accessToken = await this.jwtService.signAsync(payload, {
       secret,
       expiresIn,
     });
 
-    return { accessToken, expiresIn: ttl };
+    return { accessToken, expiresIn };
   }
 
   private computeRefreshExpiration(from: Date): Date {
@@ -342,7 +559,7 @@ export class AuthService {
       name: user.name,
       email: user.email,
       role: user.role,
-      active: user.active,
+      isActive: user.isActive,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

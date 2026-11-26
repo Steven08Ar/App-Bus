@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { DrizzleDb } from '../../db/database.module';
+import { WsSessionRegistry } from '../../ws/ws-session.registry';
 import { AccessTokenService } from '../access-token.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { RolesGuard } from './roles.guard';
@@ -75,9 +76,11 @@ describe('Guardas y verificación de acceso', () => {
     ).toThrow(ForbiddenException);
   });
 
-  it('AccessTokenService rechaza usuarios inactivos aunque el JWT sea válido', async () => {
+  it('AccessTokenService rechaza con 403 y cierra WS ante usuario inactivo o cambio de rol', async () => {
     const jwtService = {
-      verifyAsync: jest.fn().mockResolvedValue({ sub: 'u-1', role: 'USUARIO' }),
+      verifyAsync: jest
+        .fn()
+        .mockResolvedValue({ sub: 'u-1', role: 'USUARIO', jti: 'jti-1' }),
     } as unknown as JwtService;
     const configService = {
       getOrThrow: jest
@@ -85,25 +88,51 @@ describe('Guardas y verificación de acceso', () => {
         .mockReturnValue('secreto-de-prueba-con-mas-de-32-caracteres'),
     } as unknown as ConfigService;
 
-    const selectLimit = jest.fn().mockResolvedValue([
-      {
-        id: 'u-1',
-        role: 'USUARIO',
-        email: 'u@ejemplo.edu.co',
-        name: 'Inactivo',
-        active: false,
-      },
-    ]);
+    const selectLimit = jest
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          id: 'u-1',
+          role: 'USUARIO',
+          email: 'u@ejemplo.edu.co',
+          name: 'Inactivo',
+          isActive: false,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'u-1',
+          role: 'BUS',
+          email: 'u@ejemplo.edu.co',
+          name: 'Cambio de rol',
+          isActive: true,
+        },
+      ]);
     const selectWhere = jest.fn().mockReturnValue({ limit: selectLimit });
     const selectFrom = jest.fn().mockReturnValue({ where: selectWhere });
     const db = {
       select: jest.fn().mockReturnValue({ from: selectFrom }),
     } as unknown as DrizzleDb;
 
-    const service = new AccessTokenService(jwtService, configService, db);
+    const disconnectUser = jest.fn();
+    const service = new AccessTokenService(jwtService, configService, db, {
+      disconnectUser,
+    } as unknown as WsSessionRegistry);
 
     await expect(service.verifyActiveUser('jwt-valido')).rejects.toThrow(
-      UnauthorizedException,
+      ForbiddenException,
+    );
+    expect(disconnectUser).toHaveBeenCalledWith(
+      'u-1',
+      'La cuenta de usuario está inactiva',
+    );
+
+    await expect(service.verifyActiveUser('jwt-valido')).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(disconnectUser).toHaveBeenCalledWith(
+      'u-1',
+      'Los permisos de la sesión han cambiado',
     );
   });
 });

@@ -1,10 +1,16 @@
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { eq } from 'drizzle-orm';
 import type { DrizzleDb } from '../db/database.module';
 import { DRIZZLE_DB } from '../db/database.tokens';
 import { users } from '../db/schema';
+import { WsSessionRegistry } from '../ws/ws-session.registry';
 import {
   AccessTokenPayload,
   AuthenticatedUser,
@@ -18,6 +24,7 @@ export class AccessTokenService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     @Inject(DRIZZLE_DB) private readonly db: DrizzleDb,
+    private readonly wsSessionRegistry: WsSessionRegistry,
   ) {}
 
   async verifyToken(token: string): Promise<AccessTokenPayload> {
@@ -29,9 +36,12 @@ export class AccessTokenService {
       });
       const sub = payload.sub;
       const role = payload.role;
+      const jti = payload.jti;
       if (
         typeof sub !== 'string' ||
         sub.length === 0 ||
+        typeof jti !== 'string' ||
+        jti.length === 0 ||
         typeof role !== 'string' ||
         !(ROLES as readonly string[]).includes(role)
       ) {
@@ -40,6 +50,9 @@ export class AccessTokenService {
       return {
         sub,
         role: role as Role,
+        jti,
+        iat: typeof payload.iat === 'number' ? payload.iat : undefined,
+        exp: typeof payload.exp === 'number' ? payload.exp : undefined,
       };
     } catch (error) {
       if (error instanceof UnauthorizedException) {
@@ -57,14 +70,30 @@ export class AccessTokenService {
         role: users.role,
         email: users.email,
         name: users.name,
-        active: users.active,
+        isActive: users.isActive,
       })
       .from(users)
       .where(eq(users.id, payload.sub))
       .limit(1);
 
-    if (!user || !user.active) {
-      throw new UnauthorizedException('Usuario inactivo o no autorizado');
+    if (!user) {
+      throw new UnauthorizedException('Usuario no autorizado');
+    }
+
+    if (!user.isActive) {
+      this.wsSessionRegistry.disconnectUser(
+        user.id,
+        'La cuenta de usuario está inactiva',
+      );
+      throw new ForbiddenException('La cuenta de usuario está inactiva');
+    }
+
+    if (user.role !== payload.role) {
+      this.wsSessionRegistry.disconnectUser(
+        user.id,
+        'Los permisos de la sesión han cambiado',
+      );
+      throw new ForbiddenException('Los permisos de la sesión han cambiado');
     }
 
     return {

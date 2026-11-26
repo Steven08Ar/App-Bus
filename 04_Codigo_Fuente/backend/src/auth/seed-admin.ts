@@ -1,8 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { DrizzleDb } from '../db/database.module';
 import { users } from '../db/schema';
 import { hashPassword } from './password.util';
 
 export interface SeedAdminResult {
+  created: boolean;
   id: string;
   email: string;
   name: string;
@@ -13,24 +15,42 @@ export async function seedAdminFromEnv(
   db: DrizzleDb,
   env: Record<string, string | undefined>,
 ): Promise<SeedAdminResult> {
-  const rawEmail = env.ADMIN_EMAIL?.trim();
-  const rawPassword = env.ADMIN_PASSWORD;
-  const rawName = env.ADMIN_NAME?.trim();
+  const [existingAdmin] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      role: users.role,
+    })
+    .from(users)
+    .where(eq(users.role, 'ADMIN'))
+    .limit(1);
+
+  if (existingAdmin) {
+    return {
+      created: false,
+      ...existingAdmin,
+    };
+  }
+
+  const rawEmail = (env.SEED_ADMIN_EMAIL ?? env.ADMIN_EMAIL)?.trim();
+  const rawPassword = env.SEED_ADMIN_PASSWORD ?? env.ADMIN_PASSWORD;
+  const rawName = (env.SEED_ADMIN_NAME ?? env.ADMIN_NAME)?.trim();
 
   if (!rawEmail || !rawPassword || !rawName) {
     throw new Error(
-      'Faltan variables de entorno requeridas para la semilla: ADMIN_EMAIL, ADMIN_PASSWORD y ADMIN_NAME.',
+      'Faltan variables de entorno requeridas para la semilla: SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD y SEED_ADMIN_NAME.',
     );
   }
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
-    throw new Error('ADMIN_EMAIL no tiene un formato de correo válido.');
+    throw new Error('SEED_ADMIN_EMAIL no tiene un formato de correo válido.');
   }
   if (rawPassword.length < 8) {
-    throw new Error('ADMIN_PASSWORD debe tener al menos 8 caracteres.');
+    throw new Error('SEED_ADMIN_PASSWORD debe tener al menos 8 caracteres.');
   }
   if (rawName.length < 2) {
-    throw new Error('ADMIN_NAME debe tener al menos 2 caracteres.');
+    throw new Error('SEED_ADMIN_NAME debe tener al menos 2 caracteres.');
   }
 
   const email = rawEmail.toLowerCase();
@@ -43,17 +63,7 @@ export async function seedAdminFromEnv(
       email,
       passwordHash,
       role: 'ADMIN',
-      active: true,
-    })
-    .onConflictDoUpdate({
-      target: users.email,
-      set: {
-        name: rawName,
-        passwordHash,
-        role: 'ADMIN',
-        active: true,
-        updatedAt: new Date(),
-      },
+      isActive: true,
     })
     .returning({
       id: users.id,
@@ -66,5 +76,8 @@ export async function seedAdminFromEnv(
     throw new Error('No fue posible sembrar el usuario administrador.');
   }
 
-  return admin;
+  return {
+    created: true,
+    ...admin,
+  };
 }

@@ -17,9 +17,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthTokensResponseDto"
+        "400":
+          description: Datos inválidos o versión de política no vigente
         "409":
           description: El correo electrónico ya está registrado
-      summary: Registra un usuario nuevo con rol USUARIO
+        "429":
+          description: Límite de registros excedido
+      summary: Registra un usuario nuevo con rol USUARIO y consentimiento de datos
       tags:
         - Autenticación
   /api/v1/auth/login:
@@ -43,6 +47,8 @@ paths:
           description: Credenciales inválidas
         "403":
           description: Cuenta de usuario inactiva
+        "429":
+          description: Límite de intentos excedido
       summary: Inicia sesión y emite tokens de acceso y refresco
       tags:
         - Autenticación
@@ -62,11 +68,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AuthTokensResponseDto"
+                $ref: "#/components/schemas/RefreshTokensResponseDto"
         "401":
           description: Token de refresco inválido, expirado o revocado
         "403":
           description: Cuenta de usuario inactiva
+        "429":
+          description: Límite de renovaciones excedido
       summary: Rota el token de refresco y emite un nuevo token de acceso
       tags:
         - Autenticación
@@ -81,9 +89,19 @@ paths:
             schema:
               $ref: "#/components/schemas/LogoutDto"
       responses:
-        "204":
+        "200":
           description: Sesión cerrada
-      summary: Revoca el token de refresco indicado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutResponseDto"
+        "400":
+          description: Falta refreshToken cuando allSessions es falso
+        "401":
+          description: No autorizado
+      security:
+        - bearer: []
+      summary: Revoca el token de refresco indicado o todas las sesiones
       tags:
         - Autenticación
   /api/v1/me:
@@ -99,6 +117,8 @@ paths:
                 $ref: "#/components/schemas/UserProfileDto"
         "401":
           description: No autorizado
+        "403":
+          description: Cuenta de usuario inactiva
       security:
         - bearer: []
       summary: Obtiene el perfil del usuario autenticado
@@ -124,9 +144,54 @@ paths:
           description: Datos inválidos para actualizar el perfil
         "401":
           description: No autorizado o contraseña actual incorrecta
+        "403":
+          description: Cuenta de usuario inactiva
       security:
         - bearer: []
       summary: Actualiza el nombre o la contraseña del usuario autenticado
+      tags:
+        - Perfil
+  /api/v1/me/consents:
+    get:
+      operationId: MeController_getConsents
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserConsentsListResponseDto"
+        "401":
+          description: No autorizado
+      security:
+        - bearer: []
+      summary: Lista los consentimientos registrados del usuario autenticado
+      tags:
+        - Perfil
+    post:
+      operationId: MeController_createConsent
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConsentDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserConsentDto"
+        "400":
+          description: Consentimiento o versión inválida
+        "401":
+          description: No autorizado
+      security:
+        - bearer: []
+      summary: Registra aceptación de consentimiento de privacidad o ubicación
       tags:
         - Perfil
   /api/v1/health:
@@ -141,8 +206,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthResponseDto"
         "503":
-          description: Base de datos no disponible
-      summary: Verifica el estado del servicio y la base de datos
+          description: Base de datos o PostGIS no disponible
+      summary: Verifica el estado del servicio, PostgreSQL y PostGIS
       tags:
         - Salud
 info:
@@ -166,22 +231,27 @@ components:
       properties:
         name:
           type: string
-          example: Laura Gómez
+          example: Laura Ejemplo
           minLength: 2
           maxLength: 120
         email:
           type: string
-          example: laura.gomez@ejemplo.edu.co
-          maxLength: 255
+          example: laura.ejemplo@universidad.edu.co
+          maxLength: 254
         password:
           type: string
-          example: ClaveSegura2026!
+          example: ClaveSeguraEjemplo2026!
           minLength: 8
           maxLength: 128
+        acceptedPrivacyVersion:
+          type: string
+          example: 0.1.0-borrador
+          description: Versión vigente de la política de tratamiento de datos aceptada
       required:
         - name
         - email
         - password
+        - acceptedPrivacyVersion
     UserProfileDto:
       type: object
       properties:
@@ -190,10 +260,10 @@ components:
           format: uuid
         name:
           type: string
-          example: Laura Gómez
+          example: Laura Ejemplo
         email:
           type: string
-          example: laura.gomez@ejemplo.edu.co
+          example: laura.ejemplo@universidad.edu.co
         role:
           type: string
           enum:
@@ -201,7 +271,7 @@ components:
             - ADMIN
             - BUS
           example: USUARIO
-        active:
+        isActive:
           type: boolean
           example: true
         createdAt:
@@ -215,7 +285,7 @@ components:
         - name
         - email
         - role
-        - active
+        - isActive
         - createdAt
         - updatedAt
     AuthTokensResponseDto:
@@ -225,18 +295,14 @@ components:
           type: string
         refreshToken:
           type: string
-        tokenType:
-          type: string
-          example: Bearer
         expiresIn:
-          type: string
-          example: 900s
+          type: number
+          example: 900
         user:
           $ref: "#/components/schemas/UserProfileDto"
       required:
         - accessToken
         - refreshToken
-        - tokenType
         - expiresIn
         - user
     LoginDto:
@@ -244,10 +310,10 @@ components:
       properties:
         email:
           type: string
-          example: laura.gomez@ejemplo.edu.co
+          example: laura.ejemplo@universidad.edu.co
         password:
           type: string
-          example: ClaveSegura2026!
+          example: ClaveSeguraEjemplo2026!
       required:
         - email
         - password
@@ -259,20 +325,46 @@ components:
           description: Token opaco de refresco vigente
       required:
         - refreshToken
+    RefreshTokensResponseDto:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: number
+          example: 900
+      required:
+        - accessToken
+        - refreshToken
+        - expiresIn
     LogoutDto:
       type: object
       properties:
         refreshToken:
           type: string
-          description: Token de refresco a revocar
+          description: Token de refresco específico a revocar (requerido si allSessions es
+            false)
+        allSessions:
+          type: boolean
+          default: false
+          description: Si es true, revoca todas las sesiones activas y cierra sockets WS
+            del usuario
+    LogoutResponseDto:
+      type: object
+      properties:
+        revoked:
+          type: boolean
+          example: true
       required:
-        - refreshToken
+        - revoked
     UpdateMeDto:
       type: object
       properties:
         name:
           type: string
-          example: Laura María Gómez
+          example: Laura M. Ejemplo
           minLength: 2
           maxLength: 120
         currentPassword:
@@ -282,19 +374,73 @@ components:
           type: string
           minLength: 8
           maxLength: 128
+    UserConsentDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        consentType:
+          type: string
+          enum: &a1
+            - PRIVACY_POLICY
+            - BUS_LOCATION
+          example: PRIVACY_POLICY
+        version:
+          type: string
+          example: 0.1.0-borrador
+        acceptedAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - id
+        - consentType
+        - version
+        - acceptedAt
+    UserConsentsListResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserConsentDto"
+      required:
+        - items
+    CreateConsentDto:
+      type: object
+      properties:
+        consentType:
+          type: string
+          enum: *a1
+          example: BUS_LOCATION
+        version:
+          type: string
+          example: 0.1.0-borrador
+          maxLength: 64
+      required:
+        - consentType
+        - version
     HealthResponseDto:
       type: object
       properties:
         status:
           type: string
           example: ok
+        timestamp:
+          type: string
+          example: 2026-11-25T23:00:00.000Z
         database:
           type: string
           example: up
-        timestamp:
+        postgis:
           type: string
-          example: 2026-11-25T23:40:00.000Z
+          example: up
       required:
         - status
-        - database
         - timestamp
+        - database
+        - postgis

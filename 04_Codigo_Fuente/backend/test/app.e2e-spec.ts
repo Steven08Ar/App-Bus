@@ -25,13 +25,14 @@ describe('Infraestructura base (e2e)', () => {
     }
   });
 
-  it('GET /api/v1/health responde 200 con PostgreSQL conectado', async () => {
+  it('GET /api/v1/health responde 200 con PostgreSQL y PostGIS operativos', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/v1/health')
       .expect(200);
     expect(res.body).toMatchObject({
       status: 'ok',
       database: 'up',
+      postgis: 'up',
     });
   });
 

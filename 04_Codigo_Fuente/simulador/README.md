@@ -181,6 +181,43 @@ npm run carga -- \
 | `--buses` | `3` | Cantidad de buses ficticios difundidos internamente. |
 | `--sin-simulador` | `false` | Desactiva el simulador interno y solo retransmite eventos recibidos. |
 
+## Siembra de datos ficticios por API (`npm run sembrar`)
+
+Carga los datos de `datos/` (22 paradas, 3 rutas con trazado y secuencia de paradas, 3 buses y una cuenta `BUS` por bus con correo ficticio `bus-tst-001@ejemplo.invalid`..`bus-tst-003@ejemplo.invalid`) en un backend recién instalado usando únicamente los endpoints `ADMIN` del contrato (`02_Documentacion/API.md` §6), sin acceso directo a la base de datos.
+
+```bash
+# Sembrar de forma idempotente (si algo ya existe por código, placa o correo, no lo duplica)
+npm run sembrar -- \
+  --url http://localhost:3000 \
+  --email admin.prueba@universidad.invalid \
+  --password "<clave-admin>"
+
+# Sembrar y arrancar inmediatamente la simulación con las cuentas BUS recién creadas
+npm run sembrar -- \
+  --url http://localhost:3000 \
+  --email admin.prueba@universidad.invalid \
+  --password "<clave-admin>" \
+  --simular --modo ws --intervalo 3000
+```
+
+- **Idempotencia:** puedes ejecutar `npm run sembrar` varias veces; consulta las páginas existentes en `/admin/stops`, `/admin/routes`, `/admin/users` y `/admin/buses` y solo crea los elementos faltantes, actualizando la secuencia de paradas con `PUT /api/v1/admin/routes/:routeId/stops`.
+- **Seguridad de contraseñas:** al crear una cuenta `BUS`, genera una contraseña aleatoria que se imprime **una sola vez en consola** y nunca se guarda en disco ni en git. Si la cuenta ya existía de una corrida anterior, no se regenera ni se muestra su clave previa.
+
+### Parámetros CLI de `sembrar` y variables de entorno
+
+| Flag CLI | Variable de entorno | Valor por defecto | Descripción |
+| --- | --- | --- | --- |
+| `--url` | `SEMBRAR_URL_BASE` / `SIMULADOR_URL_BASE` | `http://localhost:3000` | URL base HTTP del backend. |
+| `--ws-url` | `SEMBRAR_WS_URL` | _(derivada de `--url`)_ | URL WebSocket usada cuando se activa `--simular --modo ws`. |
+| `--email` | `SEMBRAR_ADMIN_EMAIL` | _(obligatorio)_ | Correo de la cuenta `ADMIN`. |
+| `--password` | `SEMBRAR_ADMIN_PASSWORD` | _(obligatorio)_ | Contraseña de la cuenta `ADMIN`. |
+| `--datos` | `SIMULADOR_RUTA_DATOS` | `./datos` | Carpeta con archivos `.geojson` y `buses.json`. |
+| `--simular` | `SEMBRAR_SIMULAR` | `false` | Si se activa, arranca el simulador tras sembrar usando las cuentas `BUS` creadas. |
+| `--modo` | `SEMBRAR_MODO` | `ws` | Transporte de `--simular`: `ws` o `http`. |
+| `--intervalo` | `SIMULADOR_INTERVALO_MS` | `3000` | Intervalo de emisión en ms al usar `--simular`. |
+| `--pasos` | `SIMULADOR_PASOS` | _(continuo)_ | Número máximo de ciclos cuando se usa `--simular`. |
+| `--lote` | `SIMULADOR_HTTP_LOTE` | `1` | Tamaño de lote HTTP (`1..200`) cuando se usa `--simular --modo http`. |
+
 ## Compilación y pruebas
 
 ```bash
@@ -190,6 +227,7 @@ npm run build
 # Ejecutar el compilado en JavaScript
 npm run start:dist -- --pasos 3 --intervalo 500
 npm run carga:dist -- --clientes 10 --duracion 5
+npm run sembrar:dist -- --url http://localhost:3000 --email admin@ejemplo.invalid --password "<clave>"
 
 # Ejecutar pruebas unitarias, de contrato e integración con Jest
 npm test
@@ -202,3 +240,4 @@ Las pruebas verifican:
 - Cálculo de percentiles (`p50`, `p95`, `p99`, `max`), recolección de métricas y protocolo `auth` / `route.subscribe` / `bus.position.updated` (`test/cargaMetricas.test.ts`).
 - Carga WebSocket contra `ServidorWsFalso`, rechazo `4001` por token inválido y exportación JSON segura (`test/cargaIntegracion.test.ts`).
 - Contrato completo contra `ServidorWsFalso`: login `BUS`, refresco automático tras `401`, renovación `auth.refresh` en `/ws`, `trips/start` y `trips/:tripId/end`, posiciones individuales y por lotes (`1..200`), `bus.position` y entrega de `bus.position.updated` (`test/contratoApi.test.ts`).
+- Siembra idempotente de paradas, rutas, secuencias, cuentas `BUS` y buses vía API `ADMIN`, y ejecución de `--simular` en WS y HTTP (`test/sembrar.test.ts`).

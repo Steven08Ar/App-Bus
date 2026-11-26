@@ -1,8 +1,10 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { AppWsGateway } from './ws.gateway';
+import { WsSessionRegistry } from './ws-session.registry';
 
+@Global()
 @Module({
-  providers: [AppWsGateway],
-  exports: [AppWsGateway],
+  providers: [WsSessionRegistry, AppWsGateway],
+  exports: [WsSessionRegistry, AppWsGateway],
 })
 export class WsModule {}

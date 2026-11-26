@@ -82,6 +82,7 @@ export function configureApp(
   if (enableWs) {
     app.useWebSocketAdapter(
       new WsAdapter(app, {
+        maxPayload: 16 * 1024,
         messageParser: parseWsIncomingMessage,
       }),
     );

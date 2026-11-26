@@ -24,7 +24,7 @@ En la tabla siguiente se consolida lo ya decidido frente a lo que permanece abie
 | # | Tema | Estado | Definición actual u opciones abiertas |
 | --- | --- | --- | --- |
 | `#1` | Mapa propio con datos abiertos o proveedor comercial | **Pendiente del dueño** | **Opción A (mapa propio):** datos OpenStreetMap recortados al área metropolitana, teselas vectoriales (`PMTiles` generadas con Planetiler) alojadas por el proyecto y renderizado con MapLibre GL en web y móvil, con atribución ODbL obligatoria.<br>**Opción B (proveedor externo):** SDK/teselas de un proveedor comercial con cuota gratuita o de pago. *Implicación en arquitectura:* la API del backend entrega geometrías GeoJSON y coordenadas WGS84 independientemente del proveedor visual elegido. |
-| `#2` | Alcance de la primera versión (v1) | **Pendiente del dueño** | **Opción A:** v1 solo incluye visualización en vivo del bus, rutas, paradas y llegada estimada (módulos de QR y abordajes deshabilitados mediante bandera de configuración `FEATURE_QR_BOARDING_ENABLED=false`).<br>**Opción B:** v1 incluye también emisión, escaneo offline y registro de abordajes por QR (`FEATURE_QR_BOARDING_ENABLED=true`). *Este contrato especifica ambos bloques desacoplados para soportar cualquiera de las dos decisiones.* |
+| `#2` | Alcance de la primera versión (v1) | **Decidido** (25-nov-2026) | El módulo de registro de abordaje por QR **entra en la v1**, gobernado por el interruptor `FEATURE_QR_BOARDING_ENABLED` (por defecto `true`) para poder desactivarlo por configuración si fuese necesario. |
 | `#3` | Fuente de posición del bus | **Decidido** | Celular del conductor u operador (perfil `BUS`) vía WebSocket o REST. El contrato incluye `source: "PHONE" \| "GPS_DEVICE"` para incorporar rastreadores dedicados más adelante sin cambiar la API base. |
 | `#4` | Stack del backend | **Decidido** | Node.js ≥ 22, TypeScript estricto, NestJS 12 (`@nestjs/core` 12.6.2), PostgreSQL + PostGIS, Drizzle ORM (`0.45.4` + `drizzle-kit` `0.31.11`, driver `pg`), `@nestjs/platform-ws` (WebSocket estándar, sin Socket.IO), `class-validator`, `@nestjs/swagger`, `argon2`, JWT de acceso + refresh rotativo, firma QR Ed25519 con `node:crypto`, pruebas Jest + supertest. |
 | `#4a` | Diseño nativo Android e iOS | **Decidido** | Experiencia y componentes propios de cada sistema operativo. |
@@ -40,8 +40,11 @@ En la tabla siguiente se consolida lo ya decidido frente a lo que permanece abie
 | `#12` | Licencia del código fuente | **Pendiente del dueño** | Pendiente elegir licencia abierta (por ejemplo MIT o Apache-2.0) o repositorio sin licencia abierta. |
 | `#13` | Nombre definitivo del producto | **Pendiente del dueño** | "App Bus" se utiliza como nombre provisional en rutas técnicas, encabezados y prefijos de tokens (`ab1`). |
 | `#14` | Tres perfiles de acceso | **Decidido** | `USUARIO`, `ADMIN` y `BUS`. |
-| `#15` | Detalles operativos del QR de abordaje | **Parcialmente decidido** | **Decidido:** QR dinámico firmado por el backend con caducidad corta en segundos (invalida capturas de pantalla), verificación offline por el perfil `BUS` y sincronización diferida.<br>**Pendiente del dueño (requiere revisión legal):** **Opción A / B / C de retención** de abordajes y posiciones (ver `05_Base_de_Datos/README.md`), política ante **doble escaneo de un mismo estudiante en el mismo viaje** (**Opción A:** permitir un único abordaje por usuario y viaje; **Opción B:** permitir múltiples escaneos si son QR distintos), y qué dato mínimo se muestra en la pantalla del perfil `BUS` al validar (solo OK/Error vs. nombre de pila del estudiante). |
-| `ETA` | Motor de cálculo de llegada estimada | **Pendiente del dueño** | **Opción A (integrada en PostGIS):** proyección geométrica del bus sobre la `LineString` de la ruta + velocidad reciente suavizada y tiempos base entre paradas, sin servicios externos.<br>**Opción B (motor vial externo):** instancia dedicada de Valhalla (o OSRM) con malla vial de OpenStreetMap para ajuste de ruta (*map matching*) y enrutamiento dinámico.<br>*La v1 define la interfaz de servicio de ETA de modo que pueda usar Opción A de salida y sustituirse por Opción B sin alterar la API.* |
+| `#15` | Detalles operativos del QR de abordaje | **Decidido** (25-nov-2026) | QR dinámico firmado (`ab1`) por el backend con caducidad corta en segundos (invalida capturas de pantalla), verificación offline por el perfil `BUS` y sincronización diferida por lotes idempotentes. |
+| `#15a` | Doble escaneo del mismo estudiante en un viaje | **Decidido** (25-nov-2026) | **Un solo abordaje por usuario y viaje** (Opción A): el segundo intento se rechaza mediante restricción única `(trip_id, passenger_user_id)` en servidor y control local por viaje en la app `BUS`. |
+| `#15b` | Qué muestra la pantalla del Bus al validar el QR | **Decidido** (25-nov-2026) | **Solo válido / no válido** (verde o rojo y motivo técnico de rechazo), **sin mostrar nombre** ni datos personales del estudiante. |
+| `#15c` | Plazos de retención de posiciones, abordajes y auditoría | **Pendiente del dueño y revisión legal** | Configurables por variables de entorno (`RETENTION_*_DAYS`). Requiere definir junto con asesoría legal los días exactos de conservación antes de purga o anonimización (ver opciones en `05_Base_de_Datos/README.md`). |
+| `ETA` | Motor de cálculo de llegada estimada | **Decidido** (25-nov-2026) | **PostGIS sobre el trazado + velocidad media suavizada (EMA)** (Opción A), sin servicios externos de enrutamiento vial en v1. |
 
 ---
 
@@ -60,25 +63,24 @@ flowchart TB
     end
 
     subgraph Borde["Borde y Transporte Seguro"]
-        PROXY["Proxy Inverso TLS (HTTPS / WSS)<br/>Terminación TLS, límites de tamaño y cabeceras"]
+        PROXY["Proxy Inverso TLS (HTTPS / WSS)<br/>Terminación TLS, límites de tamaño y logs sin query en /stops"]
     end
 
     subgraph Backend["Backend Único · NestJS 12 (Node ≥ 22, TypeScript)"]
         direction TB
         HTTP["API REST /api/v1<br/>ValidationPipe + Helmet + Rate Limit + OpenAPI"]
-        WS["Gateway WebSocket /ws<br/>(@nestjs/platform-ws · Salas por routeId)"]
+        WS["Gateway WebSocket /ws<br/>(@nestjs/platform-ws · Salas routeId + Índice userId)"]
 
-        AUTH["AuthModule & UsersModule<br/>Argon2id + JWT acceso + Refresh rotativo"]
+        AUTH["AuthModule & UsersModule<br/>Argon2id + JWT + Refresh rotativo + user_consents"]
         FLEET["FleetModule & RoutesModule<br/>Buses, Rutas LineString, Paradas y Secuencia"]
-        TRIPS["TripsModule & TelemetryModule<br/>Ciclo de viaje, Snapping PostGIS, Difusión y ETA"]
-        QR["QrModule & BoardingsModule<br/>Firma/Claves Ed25519 + Lotes idempotentes"]
-        PRIV["PrivacyModule & HealthModule<br/>Exportación, Supresión, Purga retención y /health"]
+        TRIPS["TripsModule & TelemetryModule<br/>Viajes (cons. BUS_LOCATION), PostGIS + EMA ETA y Difusión"]
+        QR["QrModule & BoardingsModule<br/>Claves Ed25519 (sin privada inactiva) + Lotes 1/viaje"]
+        PRIV["PrivacyModule & HealthModule<br/>Exportación, Supresión NULL, Purga retención y /health"]
     end
 
     subgraph Datos["Persistencia y Cartografía"]
         PG[("PostgreSQL + PostGIS (SRID 4326)<br/>Drizzle ORM + Migraciones SQL")]
         MAP["Servidor de Mapa Propio (Opcional según #1)<br/>PMTiles / Estilos / Iconos (ODbL)"]
-        ETA_OPT["Motor Vial Externo (Opcional Opción B)<br/>Valhalla sobre OSM"]
     end
 
     U_AND & U_IOS & WEB -->|HTTPS + WSS| PROXY
@@ -94,22 +96,21 @@ flowchart TB
     WS --> AUTH & TRIPS
 
     AUTH & FLEET & TRIPS & QR & PRIV --> PG
-    TRIPS -.->|Solo si Opción B ETA| ETA_OPT
 ```
 
 ### Responsabilidad de cada módulo del backend
 
 | Módulo | Carpeta lógica sugerida | Responsabilidad principal |
 | --- | --- | --- |
-| `AuthModule` | `src/modules/auth` | Registro (`USUARIO`), login con Argon2, emisión de JWT de acceso, rotación de `refresh_tokens` con detección de reutilización, cierre de sesión, `JwtAuthGuard` y `RolesGuard`. |
-| `UsersModule` | `src/modules/users` | Perfil propio (`GET/PATCH /me`), gestión de usuarios y roles (`ADMIN`), semilla idempotente del primer administrador desde variables de entorno. |
+| `AuthModule` | `src/modules/auth` | Registro (`USUARIO` con verificación `acceptedPrivacyVersion === PRIVACY_POLICY_VERSION`), login con Argon2id, gestión de `user_consents` (`GET/POST /me/consents`), emisión de JWT de acceso, rotación de `refresh_tokens`, cierre de sesión e invalidación inmediata de sockets `/ws` por `userId`, `JwtAuthGuard` y `RolesGuard`. |
+| `UsersModule` | `src/modules/users` | Perfil propio (`GET/PATCH /me`), gestión de usuarios y roles (`ADMIN`) con cierre inmediato de `/ws` al desactivar o cambiar rol, semilla idempotente del primer administrador desde variables de entorno. |
 | `FleetModule` | `src/modules/fleet` | Alta, actualización, asignación opcional de operador `BUS` y desactivación segura de buses (`buses`). |
 | `RoutesModule` | `src/modules/routes` | CRUD de rutas (`routes` con `LineString`), paradas (`stops` con `Point`) y secuencia ordenada (`route_stops`) con cálculo automático de `line_fraction` y `distance_from_start_m` en PostGIS. |
-| `TripsModule` | `src/modules/trips` | Inicio y cierre de viajes (`EN_CURSO`, `FINALIZADO`, `CANCELADO`), asegurando unicidad de viaje activo por bus y por operador. |
-| `TelemetryModule` | `src/modules/telemetry` | Recepción de posiciones (`WS` y `REST` unitario/lote), validación cinemática y de desvío, proyección en PostGIS, difusión por sala `routeId` en `/ws` y cálculo de ETA (`GET /stops/:stopId/eta`). |
-| `QrModule` | `src/modules/qr` | Custodia y rotación de claves Ed25519 (`qr_signing_keys`), emisión de tokens `ab1` de vida corta para `USUARIO` y publicación de claves públicas (`ACTIVE` / `VERIFY_ONLY`) para `BUS`. |
-| `BoardingsModule` | `src/modules/boardings` | Validación de lote idempotente de escaneos offline/online (`POST /boardings/batch`), control anti-repetición por `qr_jti` y consulta restringida para `ADMIN`. |
-| `PrivacyModule` | `src/modules/privacy` | Exportación portable (`/me/privacy/export`), solicitud y ejecución de eliminación/anonimización (`/me/privacy/delete`), auditoría de seguridad y tarea programada de purga por retención. |
+| `TripsModule` | `src/modules/trips` | Inicio (validando consentimiento `BUS_LOCATION` vigente en `user_consents`, `403` si falta) y cierre de viajes (`EN_CURSO`, `FINALIZADO`, `CANCELADO`), asegurando unicidad de viaje activo por bus y por operador. |
+| `TelemetryModule` | `src/modules/telemetry` | Recepción de posiciones (`WS` y `REST` unitario/lote), validación cinemática y de desvío, proyección en PostGIS, difusión por sala `routeId` en `/ws` y cálculo de ETA en PostGIS + EMA (`GET /stops/:stopId/eta`). |
+| `QrModule` | `src/modules/qr` | Custodia y rotación de claves Ed25519 (`qr_signing_keys`, borrando `private_key_encrypted = NULL` al salir de `ACTIVE`), emisión de tokens `ab1` de vida corta para `USUARIO` y publicación de claves públicas (`ACTIVE` / `VERIFY_ONLY`) para `BUS`. |
+| `BoardingsModule` | `src/modules/boardings` | Validación de lote idempotente de escaneos offline/online (`POST /boardings/batch`), control anti-repetición por `qr_jti`, unicidad `(trip_id, passenger_user_id)` y consulta mínima auditada para `ADMIN`. |
+| `PrivacyModule` | `src/modules/privacy` | Exportación portable completa (`/me/privacy/export` sin datos de terceros), supresión completa con puesta a `NULL` de todas las referencias históricas (`/me/privacy/delete`), redacción de `reason`, auditoría con sal diaria rotativa para `ip_hash` y tarea programada de purga por retención (`RETENTION_*_DAYS`). |
 | `HealthModule` | `src/modules/health` | Verificación de vida de proceso, conectividad PostgreSQL y extensión PostGIS (`GET /api/v1/health`). |
 
 ---
@@ -149,6 +150,7 @@ sequenceDiagram
 2. Si `accuracyMeters > 150` o si la velocidad implícita entre el último punto aceptado y el nuevo supera un umbral físico razonable (`40 m/s` ≈ `144 km/h`), la muestra se rechaza (sin corromper la última posición válida del viaje).
 3. Al recuperar conectividad tras una zona sin cobertura, el perfil `BUS` envía la cola pendiente mediante `POST /api/v1/trips/:tripId/positions/batch`; el servidor inserta la traza histórica en `bus_positions` de forma idempotente y actualiza `trips.last_*` **únicamente** si el punto válido más reciente del lote tiene `recorded_at > trips.last_position_at`.
 4. En la difusión (`bus.position.updated`) **nunca** se incluye el `operatorUserId`, nombre del conductor ni identificadores personales del teléfono.
+5. **Privacidad en consulta de paradas cercanas:** se recomienda que las aplicaciones calculen las paradas cercanas **localmente en el dispositivo** a partir del catálogo de paradas descargado (`GET /api/v1/stops` o `GET /api/v1/routes/:routeId/stops`), evitando enviar la ubicación del estudiante al servidor. Si se invoca el filtro por radio (`/api/v1/stops?lat=&lng=`), el proxy inverso debe configurarse para **no registrar el query string** de esa ruta en logs de acceso y el backend nunca persiste ni registra esas coordenadas.
 
 ---
 
@@ -165,14 +167,13 @@ sequenceDiagram
     API->>DB: Consultar parada y rutas asociadas (route_stops: line_fraction, estimated_offset_sec)
     API->>DB: Consultar viajes EN_CURSO de esas rutas con last_route_fraction <= stop.line_fraction
     DB-->>API: Estado actual de buses aguas arriba + últimas muestras recientes en bus_positions
-    Note over API: Opción A (PostGIS):<br/>distancia_m = (stop_fraction - bus_fraction) * route.length_meters<br/>v_eff = clamp(EMA(últimas 5 velocidades válidas), 3.0 m/s, 18.0 m/s)<br/>eta_s = distancia_m / v_eff + ajuste por paradas intermedias
-    Note over API: Opción B (si se habilita):<br/>Consultar tiempo vial al motor Valhalla
+    Note over API: PostGIS + EMA (decidido):<br/>distancia_m = (stop_fraction - bus_fraction) * route.length_meters<br/>v_eff = clamp(EMA(últimas 5 velocidades válidas), 3.0 m/s, 18.0 m/s)<br/>eta_s = distancia_m / v_eff + ajuste por paradas intermedias
     API-->>Usuario: 200 OK { stop, arrivals: [{ tripId, busCode, routeId, distanceMeters, etaSeconds, estimatedArrivalAt, calculationMethod }] }
 ```
 
 **Reglas concretas del flujo (b):**
 1. **Filtrado direccional**: para una ruta de trazado dirigido (`LineString` del punto inicial al punto final), solo son candidatos a llegar a una parada los buses con viaje `EN_CURSO` que cumplen `trips.last_route_fraction <= route_stops.line_fraction + 0.005` (pequeña tolerancia por ruido GPS junto a la parada). Los buses que ya sobrepasaron la parada no se listan como próximos arribos.
-2. **Cálculo determinista (Opción A — por defecto en v1 mientras no haya motor vial externo):**
+2. **Cálculo determinista (PostGIS + EMA, método decidido para v1):**
    - Distancia restante sobre la polilínea: `remainingMeters = max(0, (stop.lineFraction - trip.lastRouteFraction) * route.lengthMeters)`.
    - Velocidad efectiva `vEff`: promedio móvil exponencial (EMA, $\alpha = 0.4$) de las velocidades registradas en los últimos 90 segundos del viaje. Si el bus está detenido en congestión o semáforo (`vEff < 3.0 m/s`) o no hay muestras recientes, se acota al rango `[3.0 m/s, 18.0 m/s]` (10,8 km/h a 64,8 km/h urbano) o se usa la diferencia relativa de `estimated_offset_sec` configurada en `route_stops`.
    - Si el bus reporta desvío severo (`ST_Distance` > 120 m respecto a `path_geom`), la respuesta marca `calculationMethod: "DEGRADED_OFF_ROUTE"` para que las aplicaciones informen al usuario que el estimado es aproximado.
@@ -203,64 +204,75 @@ sequenceDiagram
 
     Note over Est,Bus: 2. Verificación sin conexión en el bus
     Est-->>Bus: Muestra QR en pantalla
-    Bus->>Bus: Decodifica ab1, verifica firma Ed25519 con clave local (kid),<br/>verifica ventana [iat - 15s, exp + 15s] usando reloj ajustado,<br/>y consulta caché local de jti ya escaneados (anti-repetición offline)
+    Bus->>Bus: Decodifica ab1, verifica firma Ed25519 con clave local (kid),<br/>verifica ventana [iat - 15s, exp + 15s] usando reloj ajustado,<br/>consulta caché local de jti y caché de sub ya escaneado en tripId
     Bus->>Bus: Guarda evento en cola SQLite/almacenamiento cifrado local:<br/>{ clientEventId, tripId, qrToken, scannedAt, wasOffline }
-    Bus-->>Est: Feedback inmediato en pantalla (Aceptado / Rechazado)
+    Bus-->>Est: Feedback inmediato en pantalla (Solo Válido verde / No válido rojo, sin nombre)
 
     Note over Bus,DB: 3. Sincronización diferida al recuperar señal
     Bus->>API: POST /api/v1/boardings/batch (Bearer JWT BUS, 1..200 ítems)
-    API->>DB: Verifica tripId, firma Ed25519 (ACTIVE o VERIFY_ONLY),<br/>ventana histórica iat - skew <= scannedAt <= exp + skew,<br/>estado activo del pasajero e inserción con UNIQUE(client_event_id) y UNIQUE(qr_jti)
+    API->>DB: Verifica tripId, firma Ed25519 (ACTIVE o VERIFY_ONLY),<br/>ventana histórica iat - skew <= scannedAt <= exp + skew,<br/>usuario activo, UNIQUE(client_event_id), UNIQUE(qr_jti) y UNIQUE(trip_id, passenger_user_id)
     API-->>Bus: 200 { results: [{ clientEventId, status: "ACCEPTED" | "DUPLICATE_EVENT" | "REJECTED_..." }] }
     Bus->>Bus: Elimina de cola local los eventos ACCEPTED / DUPLICATE_EVENT / REJECTED_* definitivos
 ```
 
 **Reglas concretas del flujo (c):**
 1. **Resistencia a capturas de pantalla**: cada token `ab1` caduca en `QR_TTL_SECONDS` (valor por defecto recomendado: **60 segundos**, configurable entre 30 y 90 s). La app del usuario solicita un token nuevo cada ~45 segundos mientras la pantalla del QR esté abierta y nunca reutiliza un `jti`.
-2. **Doble defensa anti-repetición**:
-   - **Sin conexión**: cada app `BUS` conserva localmente los `jti` aceptados al menos durante `QR_TTL_SECONDS + 2 * QR_CLOCK_SKEW_SECONDS + margen` (mínimo 10 minutos).
-   - **En servidor**: `boardings.qr_jti` tiene restricción `UNIQUE`. Si un mismo QR se presentara en dos buses sin conexión antes de caducar, el primero que sincronice queda `ACCEPTED` y el segundo devuelve `REJECTED_REPLAY` y se registra en `security_audit_logs`.
-3. **Protección contra deriva de reloj**: el escáner `BUS` ajusta su reloj comparando `serverTime` en `GET /api/v1/qr/public-keys` (y cabecera HTTP `Date`) al iniciar el turno; en el servidor también se exige que `scannedAt` no exceda `QR_OFFLINE_MAX_SYNC_HOURS` (por defecto 72 h) hacia el pasado ni el tiempo presente más tolerancia.
-4. **Regla pendiente del dueño (`#15`)**: si un mismo estudiante genera un **segundo QR distinto** (otro `jti`) dentro del mismo viaje para subir dos veces o prestar el acceso, el contrato soporta marcarlo como permitido (**Opción B**) o bloquearlo mediante índice único parcial por `(trip_id, passenger_user_id)` (**Opción A**).
+2. **Doble defensa anti-repetición y un solo abordaje por viaje (`#15a`)**:
+   - **Sin conexión**: cada app `BUS` conserva localmente los `jti` aceptados al menos durante `QR_TTL_SECONDS + 2 * QR_CLOCK_SKEW_SECONDS + margen` (mínimo 10 minutos) y los `sub` ya admitidos en el `tripId` actual.
+   - **En servidor**: `boardings.qr_jti` tiene restricción `UNIQUE` (`REJECTED_REPLAY`) y el par `(trip_id, passenger_user_id)` tiene restricción única parcial (`REJECTED_DUPLICATE_IN_TRIP`), garantizando **un solo abordaje por estudiante en cada viaje** incluso si presenta otro QR recién generado.
+3. **Protección contra deriva de reloj y custodia de claves**:
+   - El escáner `BUS` ajusta su reloj comparando `serverTime` en `GET /api/v1/qr/public-keys` al iniciar el turno; en el servidor se exige que `scannedAt` no exceda `QR_OFFLINE_MAX_SYNC_HOURS` (por defecto 72 h) hacia el pasado ni el tiempo presente más tolerancia.
+   - Al rotar o revocar una clave QR, cuando deja de estar `ACTIVE` se elimina de inmediato `qr_signing_keys.private_key_encrypted = NULL` para que una clave de solo verificación (`VERIFY_ONLY`) jamás conserve material de firma.
+4. **Pantalla del Bus sin exposición de identidad (`#15b`)**: al validar un QR (online u offline), la app del perfil `BUS` muestra únicamente estado visual **válido (verde)** o **no válido (rojo)** y motivo técnico genérico, sin mostrar nombre ni correo del pasajero.
 
 ---
 
-### Flujo (d): Inicio de sesión, autorización y rotación de token de refresco
+### Flujo (d): Inicio de sesión, consentimientos, autorización y rotación de refresco
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Cliente as Cliente (Web / Android / iOS / Bus)
-    participant Auth as AuthModule (/api/v1/auth)
-    participant DB as PostgreSQL (users, refresh_tokens)
+    participant Auth as AuthModule (/api/v1/auth y /me/consents)
+    participant WS as Gateway /ws (registro por userId)
+    participant DB as PostgreSQL (users, refresh_tokens, user_consents)
+
+    Cliente->>Auth: POST /api/v1/auth/register { name, email, password, acceptedPrivacyVersion }
+    Auth->>Auth: Validar acceptedPrivacyVersion == PRIVACY_POLICY_VERSION (si no, 400)
+    Auth->>DB: Transacción: INSERT users (USUARIO) + INSERT user_consents (PRIVACY_POLICY)
+    Auth-->>Cliente: 201 { accessToken, refreshToken, expiresIn: 900, user }
 
     Cliente->>Auth: POST /api/v1/auth/login { email, password }
-    Auth->>DB: Buscar user por email en minúsculas; verificar is_active = true
-    Auth->>Auth: Verificar password contra password_hash (Argon2id)
-    Auth->>DB: Generar refreshToken opaco (32 bytes aleatorios), guardar SHA-256 en refresh_tokens
-    Auth-->>Cliente: 200 { accessToken (JWT 15 min), refreshToken, expiresIn: 900, user }
+    Auth->>DB: Buscar user por email en minúsculas; verificar is_active = true + Argon2id
+    Auth->>DB: Generar refreshToken opaco (32 bytes), guardar SHA-256 en refresh_tokens
+    Auth-->>Cliente: 200 { accessToken, refreshToken, expiresIn: 900, user }
 
-    Cliente->>Auth: Peticiones REST (Authorization: Bearer accessToken)
-    Note over Auth: JwtAuthGuard valida firma + exp; RolesGuard valida rol (@Roles)
+    Note over Cliente,DB: Perfil BUS antes de iniciar viaje: POST /api/v1/me/consents { consentType: "BUS_LOCATION", version }
 
     Cliente->>Auth: POST /api/v1/auth/refresh { refreshToken }
     Auth->>DB: Buscar hash SHA-256 en refresh_tokens
     alt Token válido, no expirado y revoked_at IS NULL
-        Auth->>DB: Transacción: revocar token actual + insertar nuevo refreshToken enlazado (replaced_by_token_id) + verificar user.is_active
+        Auth->>DB: Transacción: revocar token actual + insertar reemplazo + verificar user.is_active
         Auth-->>Cliente: 200 { accessToken, refreshToken: nuevo, expiresIn: 900 }
     else Token ya revocado (reutilización / posible robo)
-        Auth->>DB: Revocar TODOS los refresh_tokens activos de ese user_id + auditar incidente
+        Auth->>DB: Revocar TODOS los refresh_tokens del user_id + auditar incidente
+        Auth->>WS: Cerrar de inmediato todos los sockets abiertos de user_id (4001)
         Auth-->>Cliente: 401 Unauthorized
     end
 
     Cliente->>Auth: POST /api/v1/auth/logout { refreshToken, allSessions? }
     Auth->>DB: Marcar revoked_at = now() (uno o todos del usuario)
+    opt allSessions = true
+        Auth->>WS: Cerrar de inmediato todos los sockets abiertos de user_id (4001)
+    end
     Auth-->>Cliente: 200 { revoked: true }
 ```
 
 **Reglas concretas del flujo (d):**
 1. El JWT de acceso tiene vida corta (`JWT_ACCESS_TTL_SECONDS=900`, 15 minutos) y **no** contiene correo, nombre ni datos personales (solo `sub`, `role`, `jti`, `iat`, `exp`).
-2. Los `refresh_tokens` son cadenas opacas aleatorias de alta entropía que **nunca** se guardan en texto plano en la base de datos: se almacena su resumen criptográfico SHA-256.
-3. Si un usuario es desactivado (`is_active = false`) o su rol es modificado por un `ADMIN`, el servidor revoca todos sus `refresh_tokens` vigentes de inmediato y rechaza el refresco.
+2. **Consentimientos con prueba (`user_consents`):** `POST /api/v1/auth/register` exige `acceptedPrivacyVersion` igual a `PRIVACY_POLICY_VERSION` y persiste `PRIVACY_POLICY` en la misma transacción; para el perfil `BUS`, `POST /api/v1/trips/start` exige tener vigente un registro `BUS_LOCATION` en `user_consents` (si falta, responde `403`).
+3. Los `refresh_tokens` son cadenas opacas aleatorias de alta entropía que **nunca** se guardan en texto plano en la base de datos: se almacena su resumen criptográfico SHA-256.
+4. **Cierre inmediato de WebSockets `/ws`:** el gateway mantiene un índice en memoria de conexiones por `userId` (`Map<userId, Set<WebSocket>>`) y cierra de inmediato todos los sockets de un usuario (código `4001`) cuando: cierra todas sus sesiones (`allSessions: true`), se detecta reutilización de `refreshToken`, cambia su contraseña, ejecuta `POST /api/v1/me/privacy/delete`, es desactivado (`isActive = false`) o un `ADMIN` modifica su rol.
 
 ---
 

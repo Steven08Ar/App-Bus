@@ -73,7 +73,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
 | `409` | Conflicto de negocio o unicidad (email duplicado, bus/operador ya tiene viaje `EN_CURSO`, desactivar último `ADMIN`). |
 | `422` | Payload sintácticamente válido pero semánticamente inválido (velocidad GPS físicamente imposible, trazado GeoJSON degenerado). |
 | `429` | Límite de peticiones excedido (rate limit). |
-| `503` | Dependencia crítica no disponible o funcionalidad deshabilitada por bandera de configuración (p. ej. módulo QR si `#2` excluye QR en v1). |
+| `503` | Dependencia crítica no disponible o funcionalidad deshabilitada por bandera de configuración (p. ej. si se apaga `FEATURE_QR_BOARDING_ENABLED`). |
 
 ---
 
@@ -82,12 +82,13 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
 | Grupo | Método y ruta | Roles permitidos |
 | --- | --- | --- |
 | Salud | `GET /api/v1/health` | Público |
-| Auth | `POST /api/v1/auth/register` | Público (siempre crea `USUARIO`) |
+| Auth | `POST /api/v1/auth/register` | Público (siempre crea `USUARIO`, exige `acceptedPrivacyVersion`) |
 | Auth | `POST /api/v1/auth/login` | Público |
 | Auth | `POST /api/v1/auth/refresh` | Público (con `refreshToken`) |
 | Auth | `POST /api/v1/auth/logout` | `USUARIO`, `BUS`, `ADMIN` |
 | Perfil | `GET /api/v1/me` | `USUARIO`, `BUS`, `ADMIN` |
 | Perfil | `PATCH /api/v1/me` | `USUARIO`, `BUS`, `ADMIN` |
+| Consentimientos | `GET /api/v1/me/consents`, `POST /api/v1/me/consents` | `USUARIO`, `BUS`, `ADMIN` |
 | Privacidad | `GET /api/v1/me/privacy/export` | `USUARIO`, `BUS`, `ADMIN` |
 | Privacidad | `POST /api/v1/me/privacy/delete` | `USUARIO`, `BUS`, `ADMIN` |
 | Consulta rutas | `GET /api/v1/routes`, `GET /api/v1/routes/:routeId`, `GET /api/v1/routes/:routeId/stops` | `USUARIO`, `BUS`, `ADMIN` |
@@ -129,13 +130,16 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
   - `name`: `string`, 2 a 120 caracteres (espacios recortados).
   - `email`: `string`, correo válido, máx. 254 caracteres (normalizado a minúsculas).
   - `password`: `string`, 8 a 128 caracteres.
+  - `acceptedPrivacyVersion`: `string` obligatorio; debe coincidir exactamente con la variable de entorno vigente `PRIVACY_POLICY_VERSION`.
   ```json
   {
     "name": "Laura Ejemplo",
     "email": "laura.ejemplo@universidad.edu.co",
-    "password": "ClaveSeguraEjemplo2026!"
+    "password": "ClaveSeguraEjemplo2026!",
+    "acceptedPrivacyVersion": "2026-11-v1"
   }
   ```
+- **Regla de consentimiento:** en la misma transacción de base de datos en que se inserta el usuario en `users`, se inserta en `user_consents` el registro con `consentType = "PRIVACY_POLICY"`, `version = acceptedPrivacyVersion`, `acceptedAt = now()` y `revokedAt = null`. Si `acceptedPrivacyVersion` falta o difiere de `PRIVACY_POLICY_VERSION`, responde **`400 Bad Request`**.
 - **Respuesta `201 Created`:**
   ```json
   {
@@ -153,7 +157,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
     }
   }
   ```
-- **Errores:** `400` validación, `409` correo ya registrado, `429` demasiados registros desde la misma IP.
+- **Errores:** `400` validación o versión de política de privacidad ausente/desactualizada, `409` correo ya registrado, `429` demasiados registros desde la misma IP.
 
 ### 3.3 `POST /api/v1/auth/login`
 - **Rol:** Público.
@@ -172,7 +176,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
     "expiresIn": 900
   }
   ```
-- **Comportamiento de rotación:** revoca el token presentado, emite uno nuevo y enlaza `replaced_by_token_id`. Si el token ya estaba revocado, se considera reutilización sospechosa y se revocan **todas** las sesiones activas de ese usuario.
+- **Comportamiento de rotación:** revoca el token presentado, emite uno nuevo y enlaza `replaced_by_token_id`. Si el token ya estaba revocado, se considera reutilización sospechosa, se revocan **todas** las sesiones activas de ese usuario y el gateway `/ws` cierra de inmediato todos sus sockets abiertos.
 - **Errores:** `400` falta `refreshToken`, `401` token inválido, expirado o reutilizado, `403` usuario inactivo.
 
 ### 3.5 `POST /api/v1/auth/logout`
@@ -184,7 +188,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
     "allSessions": false
   }
   ```
-  Si `allSessions` es `true`, revoca todas las sesiones del usuario autenticado; de lo contrario, revoca el `refreshToken` enviado (verificando pertenencia al `sub`).
+  Si `allSessions` es `true`, revoca todas las sesiones del usuario autenticado **y cierra de inmediato todos sus sockets abiertos en `/ws`**; de lo contrario, revoca el `refreshToken` enviado (verificando pertenencia al `sub`).
 - **Respuesta `200 OK`:** `{ "revoked": true }`.
 - **Errores:** `400`, `401`.
 
@@ -214,13 +218,58 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
     "newPassword": "NuevaClaveEjemplo2026!"
   }
   ```
-  `name` y el par `(currentPassword, newPassword)` son opcionales, pero si se envía `newPassword` es obligatorio enviar `currentPassword`. Al cambiar la contraseña se revocan todos los `refresh_tokens` vigentes excepto el flujo que el cliente vuelva a iniciar. Prohibido enviar `role`, `email` o `isActive` (`400`).
+  `name` y el par `(currentPassword, newPassword)` son opcionales, pero si se envía `newPassword` es obligatorio enviar `currentPassword`. Al cambiar la contraseña se revocan todos los `refresh_tokens` vigentes y se cierran de inmediato los sockets `/ws` del usuario. Prohibido enviar `role`, `email` o `isActive` (`400`).
 - **Respuesta `200 OK`:** objeto `user` actualizado.
 - **Errores:** `400` validación o falta `currentPassword`, `401` token inválido o `currentPassword` incorrecta, `403`.
 
-### 3.8 `GET /api/v1/me/privacy/export`
+### 3.8 `GET /api/v1/me/consents`
 - **Rol:** `USUARIO | BUS | ADMIN`.
-- **Descripción:** devuelve un paquete JSON portable con los datos personales del titular autenticado vigentes dentro del plazo de retención (sin exponer `password_hash` ni `token_hash`).
+- **Descripción:** lista los registros de consentimiento propios en `user_consents` (vigentes e históricos) junto con la versión actual configurada de la política de privacidad.
+- **Respuesta `200 OK`:**
+  ```json
+  {
+    "currentPrivacyPolicyVersion": "2026-11-v1",
+    "items": [
+      {
+        "id": "12121212-1212-4212-8212-121212121212",
+        "consentType": "PRIVACY_POLICY",
+        "version": "2026-11-v1",
+        "acceptedAt": "2026-11-25T23:00:00.000Z",
+        "revokedAt": null
+      }
+    ]
+  }
+  ```
+- **Errores:** `401`, `403`.
+
+### 3.9 `POST /api/v1/me/consents`
+- **Rol:** `USUARIO | BUS | ADMIN`.
+- **Descripción:** registra la aceptación explícita de `BUS_LOCATION` (obligatorio para operadores `BUS` antes de iniciar viajes) o de una nueva versión de `PRIVACY_POLICY`.
+- **Cuerpo:**
+  ```json
+  {
+    "consentType": "BUS_LOCATION",
+    "version": "2026-11-v1"
+  }
+  ```
+  - `consentType`: `"PRIVACY_POLICY" | "BUS_LOCATION"`.
+  - `version`: cadena no vacía (máx. 64 caracteres); para `"PRIVACY_POLICY"` debe coincidir con `PRIVACY_POLICY_VERSION` (y para `"BUS_LOCATION"`, con la versión vigente configurada en `BUS_LOCATION_CONSENT_VERSION` o `PRIVACY_POLICY_VERSION`).
+- **Reglas:** si ya existe un consentimiento activo del mismo `consentType` y la misma `version`, retorna `201` (o `200`) de forma idempotente sin duplicar; si existe una versión previa activa del mismo `consentType`, marca `revoked_at = now()` en el registro anterior e inserta el nuevo en la misma transacción.
+- **Respuesta `201 Created`:**
+  ```json
+  {
+    "id": "13131313-1313-4313-8313-131313131313",
+    "consentType": "BUS_LOCATION",
+    "version": "2026-11-v1",
+    "acceptedAt": "2026-11-25T23:02:00.000Z",
+    "revokedAt": null
+  }
+  ```
+- **Errores:** `400` tipo o versión inválida/no vigente, `401`, `403`.
+
+### 3.10 `GET /api/v1/me/privacy/export`
+- **Rol:** `USUARIO | BUS | ADMIN`.
+- **Descripción:** devuelve un paquete JSON portable con todos los datos personales del titular autenticado vigentes dentro del plazo de retención (sin exponer `password_hash` ni `token_hash`). **Prohibición estricta:** nunca expone nombres, correos ni UUIDs de terceros (en `boardings` omite `operatorUserId`; en `operatedTrips` omite identificadores de pasajeros). Registra evidencia en `privacy_requests` (`EXPORT`, `COMPLETADA`) y evento `"PRIVACY_EXPORTED"` en `security_audit_logs`.
 - **Respuesta `200 OK`:**
   ```json
   {
@@ -231,38 +280,75 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
       "email": "laura.ejemplo@universidad.edu.co",
       "role": "USUARIO",
       "isActive": true,
-      "createdAt": "2026-11-25T23:00:00.000Z"
+      "createdAt": "2026-11-25T23:00:00.000Z",
+      "updatedAt": "2026-11-25T23:00:00.000Z"
     },
+    "consents": [
+      {
+        "id": "12121212-1212-4212-8212-121212121212",
+        "consentType": "PRIVACY_POLICY",
+        "version": "2026-11-v1",
+        "acceptedAt": "2026-11-25T23:00:00.000Z",
+        "revokedAt": null
+      }
+    ],
     "activeSessionsCount": 1,
+    "assignedBuses": [],
+    "operatedTrips": [],
     "boardings": [
       {
         "boardingId": "33333333-3333-4333-8333-333333333333",
         "routeCode": "R-01",
         "routeName": "Ruta Ejemplo Floridablanca",
         "busCode": "BUS-01",
-        "scannedAt": "2026-11-25T13:15:00.000Z"
+        "stopCode": "P-001",
+        "stopName": "Parada Ficticia Portería Norte",
+        "wasOffline": false,
+        "scannedAt": "2026-11-25T13:15:00.000Z",
+        "syncedAt": "2026-11-25T13:15:01.000Z"
       }
     ],
-    "operatedTrips": [],
-    "privacyRequests": []
+    "privacyRequests": [
+      {
+        "id": "44444444-4444-4444-8444-444444444444",
+        "requestType": "EXPORT",
+        "status": "COMPLETADA",
+        "requestedAt": "2026-11-25T23:10:00.000Z",
+        "completedAt": "2026-11-25T23:10:00.000Z",
+        "summary": "Exportación completada"
+      }
+    ]
   }
   ```
-  *(Nota: para perfil `USUARIO`, `boardings` contiene sus abordajes y `operatedTrips` está vacío; para perfil `BUS`, `operatedTrips` lista sus viajes operados.)*
+  - **Esquema para perfil `BUS`:** `assignedBuses` contiene `[{ "busId": "uuid", "code": "BUS-01", "plate": "TST-001", "isActive": true }]` y `operatedTrips` contiene `[{ "tripId": "uuid", "busCode": "BUS-01", "plate": "TST-001", "routeCode": "R-01", "routeName": "Ruta Ejemplo", "status": "FINALIZADO", "startedAt": "ISO-8601", "endedAt": "ISO-8601" }]`.
 - **Errores:** `401`, `403`, `429`.
 
-### 3.9 `POST /api/v1/me/privacy/delete`
+### 3.11 `POST /api/v1/me/privacy/delete`
 - **Rol:** `USUARIO | BUS | ADMIN`.
 - **Cuerpo:**
+  - `currentPassword`: `string` obligatorio.
+  - `reason`: `string` opcional, máximo **300 caracteres** (`400` si supera el límite).
   ```json
   {
     "currentPassword": "ClaveSeguraEjemplo2026!",
     "reason": "Solicitud de supresión de datos personales"
   }
   ```
-- **Reglas de negocio y privacidad:**
-  1. Verifica `currentPassword` con Argon2.
+- **Reglas de negocio y supresión completa:**
+  1. Verifica `currentPassword` con Argon2id (`401` si falla).
   2. Impide borrar la cuenta si es el **último `ADMIN` activo** (`409`) o si es un operador `BUS` con un viaje actualmente `EN_CURSO` (`409`).
-  3. En una transacción atómica: revoca todos los `refresh_tokens`, anonimiza los registros identificables en `users` (`name = "Cuenta eliminada"`, `email = "deleted+<uuid>@redacted.invalid"`, `is_active = false`, `password_hash` reemplazado por valor aleatorio no utilizable), desvincula o anonimiza referencias en `boardings` / `trips` conforme a la política de retención vigente y crea el registro en `privacy_requests` con `status = "COMPLETADA"` y `subject_ref_hash` (HMAC-SHA256 del correo previo).
+  3. En una única transacción atómica:
+     - Revoca todos los `refresh_tokens` (`revoked_at = now()`) y todos los `user_consents` vigentes (`revoked_at = now()`).
+     - Pone explícitamente a `NULL` todas las referencias personales históricas del titular:
+       - `boardings.passenger_user_id = NULL` (donde coincida con el usuario)
+       - `boardings.operator_user_id = NULL` (donde coincida con el usuario)
+       - `trips.operator_user_id = NULL` (en todos sus viajes cerrados)
+       - `buses.assigned_operator_user_id = NULL`
+       - `privacy_requests.user_id = NULL` (conservando únicamente `subject_ref_hash`)
+       - `security_audit_logs.actor_user_id = NULL`
+     - Anonimiza la fila en `users` (`name = "Cuenta eliminada"`, `email = "deleted+<uuid>@redacted.invalid"`, `is_active = false`, `password_hash` reemplazado por hash aleatorio no utilizable).
+     - Registra la solicitud en `privacy_requests` con `user_id = NULL`, `subject_ref_hash` (HMAC-SHA256 del correo previo), `status = "COMPLETADA"` y **redacta `reason = NULL`** al completar para no conservar texto libre con posibles datos personales; registra auditoría `"PRIVACY_DELETED"` con `actor_user_id = NULL`.
+  4. Tras confirmar la transacción, cierra de inmediato todos los sockets abiertos en `/ws` pertenecientes al `userId` (`4001`).
 - **Respuesta `200 OK`:**
   ```json
   {
@@ -271,7 +357,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
     "completedAt": "2026-11-25T23:12:00.000Z"
   }
   ```
-- **Errores:** `400`, `401` contraseña incorrecta, `409` viaje en curso o último administrador activo.
+- **Errores:** `400` (`reason` > 300 caracteres o esquema inválido), `401` contraseña incorrecta, `409` viaje en curso o último administrador activo.
 
 ---
 
@@ -349,7 +435,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
 ### 4.4 `GET /api/v1/stops`
 - **Rol:** `USUARIO | BUS | ADMIN`.
 - **Query:** `page`, `limit`, `q` (búsqueda por nombre/código, máx. 60 caracteres), `lat`, `lng`, `radiusMeters` (entre `50` y `5000`, por defecto `800`). Si se envía `lat` debe enviarse `lng` (y viceversa).
-- **Regla de privacidad:** cuando el usuario envía `lat`/`lng` para buscar paradas cercanas, el backend utiliza las coordenadas exclusivamente en la consulta SQL transitoria (`ST_DWithin`) y **nunca** las persiste ni las escribe en registros técnicos (logs).
+- **Regla de privacidad:** se recomienda calcular las "paradas cercanas" **en el propio dispositivo** a partir de las paradas descargadas sin enviar `lat`/`lng` al servidor. Cuando se envían `lat`/`lng`, el backend las usa exclusivamente en la consulta SQL transitoria (`ST_DWithin`) y **nunca** las persiste ni registra en logs; asimismo, el proxy inverso debe configurarse para **no registrar el query string** de `/api/v1/stops`.
 - **Respuesta `200 OK`:**
   ```json
   {
@@ -433,12 +519,12 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
     ]
   }
   ```
-  Valores posibles de `calculationMethod`: `"POSTGIS_EMA"`, `"SCHEDULE_FALLBACK"`, `"DEGRADED_OFF_ROUTE"`, `"ROUTING_ENGINE"` (si se habilita Opción B en `#ETA`).
+  Valores posibles de `calculationMethod`: `"POSTGIS_EMA"`, `"SCHEDULE_FALLBACK"`, `"DEGRADED_OFF_ROUTE"` (cálculo decidido en PostGIS sobre el trazado + velocidad media suavizada).
 - **Errores:** `400`, `401`, `404` parada inexistente o inactiva.
 
 ### 4.7 `POST /api/v1/qr/token`
 - **Rol:** `USUARIO` (solo cuentas activas con rol `USUARIO`).
-- **Bandera de alcance (`#2`):** si `FEATURE_QR_BOARDING_ENABLED=false`, responde `503`.
+- **Bandera de alcance (`#2`, decidido):** el QR entra en la v1 (`FEATURE_QR_BOARDING_ENABLED=true` por defecto); si se desactiva por entorno, responde `503`.
 - **Cuerpo:** vacío (`{}`).
 - **Respuesta `201 Created`:**
   ```json
@@ -485,9 +571,11 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
     "routeId": "55555555-5555-4555-8555-555555555555"
   }
   ```
-- **Reglas:** el bus y la ruta deben existir y estar `isActive = true`. Si `buses.assigned_operator_user_id` no es `null` y difiere del `sub` autenticado, rechaza con `403`. Ni el bus ni el operador pueden tener otro viaje `EN_CURSO`.
+- **Reglas:**
+  1. Verifica que el operador `BUS` autenticado tenga un consentimiento **`BUS_LOCATION` vigente** en `user_consents` (`revoked_at IS NULL` y versión vigente). Si no lo tiene, rechaza con **`403 Forbidden`**.
+  2. El bus y la ruta deben existir y estar `isActive = true`. Si `buses.assigned_operator_user_id` no es `null` y difiere del `sub` autenticado, rechaza con `403`. Ni el bus ni el operador pueden tener otro viaje `EN_CURSO`.
 - **Respuesta `201 Created`:** objeto `trip` completo con `status: "EN_CURSO"`. Emite evento `trip.started` en la sala WS de `routeId`.
-- **Errores:** `400`, `401`, `403` bus asignado a otro operador o rol inválido, `404` bus o ruta no encontrada/inactiva, `409` viaje en curso existente.
+- **Errores:** `400`, `401`, `403` falta consentimiento `BUS_LOCATION` vigente, bus asignado a otro operador o rol inválido, `404` bus o ruta no encontrada/inactiva, `409` viaje en curso existente.
 
 ### 5.3 `POST /api/v1/trips/:tripId/end`
 - **Rol:** `BUS | ADMIN`.
@@ -620,7 +708,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
   3. Valida el formato `ab1`, decodifica payload, busca `kid` (`ACTIVE` o `VERIFY_ONLY` cuyo `verifyUntil` cubra `scannedAt`), y verifica la firma Ed25519 (`REJECTED_SIGNATURE` si falla o clave revocada).
   4. Comprueba `iat - QR_CLOCK_SKEW_SECONDS <= scannedAt <= exp + QR_CLOCK_SKEW_SECONDS` y que `now - scannedAt <= QR_OFFLINE_MAX_SYNC_HOURS` (`REJECTED_EXPIRED` si sale de ventana).
   5. Comprueba que `users.id = payload.sub` exista, tenga `role = "USUARIO"` y `is_active = true` (`REJECTED_INACTIVE_USER` en caso contrario).
-  6. Inserta en `boardings`; si choca `UNIQUE(qr_jti)`, responde `REJECTED_REPLAY` y registra el intento en `security_audit_logs`.
+  6. Inserta en `boardings` aplicando la doble restricción de unicidad: si choca `UNIQUE(qr_jti)`, responde `REJECTED_REPLAY` y audita `QR_REPLAY_DETECTED`; si choca `UNIQUE(trip_id, passenger_user_id)` (un solo abordaje por usuario y viaje, `#15a`), responde `REJECTED_DUPLICATE_IN_TRIP`.
 - **Respuesta `200 OK`:**
   ```json
   {
@@ -638,7 +726,8 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
     ]
   }
   ```
-  Valores posibles de `status`: `"ACCEPTED"`, `"DUPLICATE_EVENT"`, `"REJECTED_EXPIRED"`, `"REJECTED_SIGNATURE"`, `"REJECTED_REPLAY"`, `"REJECTED_INACTIVE_USER"`, `"REJECTED_INVALID_TRIP"`, `"REJECTED_DUPLICATE_IN_TRIP"` *(si el dueño elige Opción A de `#15`)*.
+  Valores posibles de `status`: `"ACCEPTED"`, `"DUPLICATE_EVENT"`, `"REJECTED_EXPIRED"`, `"REJECTED_SIGNATURE"`, `"REJECTED_REPLAY"`, `"REJECTED_INACTIVE_USER"`, `"REJECTED_INVALID_TRIP"`, `"REJECTED_DUPLICATE_IN_TRIP"`.
+  **Regla de interfaz (`#15b`):** la respuesta de validación y la pantalla del perfil `BUS` nunca devuelven nombre, correo ni datos del estudiante (solo estado válido/no válido).
 - **Errores:** `400` estructura del lote inválida, `401`, `403`, `503`.
 
 ---
@@ -659,7 +748,7 @@ Todos los endpoints bajo `/api/v1/admin/*` requieren `Authorization: Bearer <acc
   - `200 OK` o `404`.
 - **`PATCH /api/v1/admin/users/:userId`**
   - Cuerpo: `{ "name"?: string, "role"?: "USUARIO"|"BUS"|"ADMIN", "isActive"?: boolean, "newPassword"?: string }`.
-  - **Protección crítica:** rechaza con `409 Conflict` si intenta quitar el rol `ADMIN` o desactivar (`isActive: false`) al **último administrador activo** del sistema. Si cambia `role`, `isActive` a `false` o `newPassword`, revoca inmediatamente todos los `refresh_tokens` de ese usuario.
+  - **Protección crítica:** rechaza con `409 Conflict` si intenta quitar el rol `ADMIN` o desactivar (`isActive: false`) al **último administrador activo** del sistema. Si cambia `role`, `isActive` a `false` o `newPassword`, revoca inmediatamente todos los `refresh_tokens` de ese usuario **y el gateway `/ws` cierra de inmediato todos sus sockets abiertos (`4001`)**.
 
 ### 6.2 Administración de buses
 - **`GET /api/v1/admin/buses`**: paginado (`?page&limit&isActive&q`).
@@ -721,14 +810,70 @@ Todos los endpoints bajo `/api/v1/admin/*` requieren `Authorization: Bearer <acc
       "emergencyRevokePrevious": false
     }
     ```
-  - Genera un nuevo par Ed25519 con `node:crypto`, asigna `kid` único (p. ej. `k-20261125-02`), la marca `ACTIVE`, pasa la clave anterior a `VERIFY_ONLY` con `verifyUntil = now + graceHours` (o a `REVOKED` inmediata si `emergencyRevokePrevious = true`), y registra evento en `security_audit_logs`.
+  - Genera un nuevo par Ed25519 con `node:crypto`, asigna `kid` único (p. ej. `k-20261125-02`), la marca `ACTIVE`, pasa la clave anterior a `VERIFY_ONLY` con `verifyUntil = now + graceHours` (o a `REVOKED` inmediata si `emergencyRevokePrevious = true`), **borra de inmediato el material privado cifrado de la clave saliente (`private_key_encrypted = NULL`)** y registra evento en `security_audit_logs`.
   - `201 Created` con el metadato de la nueva clave y la clave pública.
 
-### 6.6 Consultas operativas, abordajes y privacidad
-- **`GET /api/v1/admin/trips`**: paginado con filtros `?status=EN_CURSO|FINALIZADO|CANCELADO&routeId=...&busId=...&from=...&to=...`.
-- **`GET /api/v1/admin/boardings`**: paginado con filtros `?tripId=...&routeId=...&busId=...&from=...&to=...`.
-  - Regla de privacidad: solo los roles `ADMIN` acceden a este listado; toda consulta queda auditada en `security_audit_logs` (`event_type = "ADMIN_BOARDINGS_READ"`). Devuelve datos dentro de la ventana de retención activa.
-- **`GET /api/v1/admin/privacy-requests`**: listado paginado de solicitudes (`EXPORT`, `DELETE`) y su estado (sin exponer el correo en claro si la cuenta ya fue suprimida).
+### 6.6 Consultas operativas, abordajes y privacidad (DTO mínimo y auditoría)
+Toda lectura en estos tres listados queda acotada a paginación (`limit <= 100`), limitada por las ventanas de retención vigentes y registrada en `security_audit_logs`:
+
+- **`GET /api/v1/admin/trips`**:
+  - Query: `page`, `limit`, `status` (`EN_CURSO|FINALIZADO|CANCELADO`), `routeId`, `busId`, `from`, `to`.
+  - **Auditoría obligatoria:** registra `event_type = "ADMIN_TRIPS_READ"` en `security_audit_logs`.
+  - **DTO mínimo por ítem en `items[]`:**
+    ```json
+    {
+      "id": "77777777-7777-4777-8777-777777777777",
+      "busId": "88888888-8888-4888-8888-888888888888",
+      "busCode": "BUS-01",
+      "plate": "TST-001",
+      "routeId": "55555555-5555-4555-8555-555555555555",
+      "routeCode": "R-01",
+      "routeName": "Ruta Ficticia Campus - Cañaveral",
+      "operatorUserId": "14141414-1414-4414-8414-141414141414",
+      "status": "FINALIZADO",
+      "startedAt": "2026-11-25T22:45:00.000Z",
+      "endedAt": "2026-11-25T23:30:00.000Z",
+      "lastRouteFraction": 0.992,
+      "lastPositionAt": "2026-11-25T23:29:55.000Z"
+    }
+    ```
+    *(Nota: `operatorUserId` será `null` si la cuenta fue suprimida o venció el plazo de retención; no se incluye email ni hash de contraseña).*
+- **`GET /api/v1/admin/boardings`**:
+  - Query: `page`, `limit`, `tripId`, `routeId`, `busId`, `from`, `to`.
+  - **Auditoría obligatoria:** registra `event_type = "ADMIN_BOARDINGS_READ"` en `security_audit_logs`.
+  - **DTO mínimo por ítem en `items[]`:**
+    ```json
+    {
+      "id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "tripId": "77777777-7777-4777-8777-777777777777",
+      "busCode": "BUS-01",
+      "routeCode": "R-01",
+      "passengerUserId": "11111111-1111-4111-8111-111111111111",
+      "operatorUserId": "14141414-1414-4414-8414-141414141414",
+      "stopCode": "P-001",
+      "wasOffline": true,
+      "scannedAt": "2026-11-25T23:00:22.000Z",
+      "syncedAt": "2026-11-25T23:04:10.000Z"
+    }
+    ```
+    *(Nota: no incluye `qrToken`, `qrJti`, nombre ni correo; `passengerUserId` y `operatorUserId` serán `null` tras supresión o vencimiento de retención).*
+- **`GET /api/v1/admin/privacy-requests`**:
+  - Query: `page`, `limit`, `requestType` (`EXPORT|DELETE`), `status` (`PENDIENTE|COMPLETADA|RECHAZADA`).
+  - **Auditoría obligatoria:** registra `event_type = "ADMIN_PRIVACY_READ"` en `security_audit_logs`.
+  - **DTO mínimo por ítem en `items[]`:**
+    ```json
+    {
+      "id": "44444444-4444-4444-8444-444444444444",
+      "userId": null,
+      "subjectRefHash": "a9c4e1...",
+      "requestType": "DELETE",
+      "status": "COMPLETADA",
+      "requestedAt": "2026-11-25T23:12:00.000Z",
+      "completedAt": "2026-11-25T23:12:00.000Z",
+      "summary": "Cuenta anonimizada y referencias desvinculadas"
+    }
+    ```
+    *(Nota: `reason` queda redactado a `NULL` al completarse la solicitud y nunca se expone en este listado ni se incluye el correo en claro).*
 
 ---
 
@@ -748,7 +893,9 @@ Se soportan exactamente dos mecanismos para que clientes móviles y navegadores 
    ```
    Si no autentica en 5 segundos o el JWT es inválido/expirado, el servidor responde `error` (`code: "UNAUTHORIZED"`) y cierra la conexión con código WS `4001`.
 
-**Límites del socket:** tamaño máximo de mensaje `16 KB`, intervalo de heartbeat sugerido `25 s`, máximo `10` salas `routeId` suscritas por conexión.
+**Límites y revocación inmediata del socket:**
+- Tamaño máximo de mensaje `16 KB`, intervalo de heartbeat sugerido `25 s`, máximo `10` salas `routeId` suscritas por conexión.
+- El gateway mantiene un registro en memoria de conexiones activas indexado por `userId` (`Map<userId, Set<WebSocket>>`). Ante cierre de todas las sesiones (`POST /auth/logout` con `allSessions: true`), reutilización de token de refresco, cambio de contraseña, supresión de cuenta (`POST /me/privacy/delete`), desactivación o cambio de rol (`PATCH /admin/users/:userId`), cierra de inmediato todos los sockets de ese `userId` enviando `{ "type": "error", "data": { "code": "UNAUTHORIZED", "message": "Sesión revocada" } }` y terminando con código WS `4001`.
 
 ### 7.2 Mensajes Cliente → Servidor
 
@@ -915,11 +1062,10 @@ Con el módulo estándar `node:crypto` (sin dependencias externas):
      - `kid` presente en el almacén local en estado `ACTIVE` o `VERIFY_ONLY` con `nowAdj <= verifyUntil`
      - Firma Ed25519 válida sobre `ab1.<payloadB64Url>`
      - `payload.iat - QR_CLOCK_SKEW_SECONDS <= nowAdj <= payload.exp + QR_CLOCK_SKEW_SECONDS`
-     - `payload.jti` **no** existe en la caché local anti-repetición del dispositivo `BUS`.
-4. **Anti-repetición global y ventana máxima de sincronización:**
-   - En el servidor, `boardings.qr_jti` posee restricción `UNIQUE`. El primer escaneo válido queda registrado y cualquier intento posterior con el mismo `jti` (incluso desde otro bus que estuvo offline) responde `REJECTED_REPLAY`.
+     - `payload.jti` **no** existe en la caché local anti-repetición del dispositivo `BUS`
+     - `payload.sub` **no** ha sido ya aceptado previamente en el `tripId` actual (regla `#15a`: un abordaje por usuario y viaje).
+   - **Pantalla del Bus (`#15b`):** el escáner muestra únicamente **válido (verde)** o **no válido (rojo)** y motivo técnico genérico, sin nombre ni correo.
+4. **Anti-repetición global, unicidad por viaje y ventana máxima de sincronización:**
+   - En el servidor, `boardings.qr_jti` posee restricción `UNIQUE` (`REJECTED_REPLAY`), y el par `(trip_id, passenger_user_id)` posee restricción única parcial (`REJECTED_DUPLICATE_IN_TRIP`), garantizando un único abordaje por usuario y viaje incluso cuando el pasajero genere un segundo QR distinto (`#15a`).
    - Eventos offline cuyo `scannedAt` tenga más de `QR_OFFLINE_MAX_SYNC_HOURS` (por defecto **72 horas**) de antigüedad se rechazan como `REJECTED_EXPIRED`.
-5. **Puntos pendientes del dueño en `#2` y `#15`:**
-   - Si el módulo QR entra en v1 (`#2`, Opción A vs. Opción B).
-   - Política si un mismo usuario presenta un **segundo QR distinto** dentro del mismo viaje (**Opción A:** bloquear en servidor devolviendo `REJECTED_DUPLICATE_IN_TRIP` mediante restricción única `(trip_id, passenger_user_id)`; **Opción B:** permitir múltiples escaneos válidos si son `jti` diferentes).
-   - Si la respuesta inmediata de sincronización/verificación debe mostrar o no un dato mínimo en la pantalla del conductor (p. ej. solo luz verde/roja vs. nombre parcial).
+5. **Alcance confirmado (`#2`):** el módulo QR entra en la v1 y se gobierna mediante `FEATURE_QR_BOARDING_ENABLED` (por defecto `true`). Los plazos de retención de `boardings` quedan configurables por variable de entorno mientras se cierran con asesoría legal (`#15c`).

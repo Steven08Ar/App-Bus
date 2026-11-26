@@ -29,13 +29,13 @@ cp .env.example .env
 docker compose up -d db
 ```
 
-2. Aplicar las migraciones SQL versionadas (incluye la extensión `postgis`):
+2. Aplicar las migraciones SQL versionadas (incluye extensiones `postgis` y `pgcrypto`):
 
 ```bash
 npm run db:migrate
 ```
 
-3. Crear o actualizar el administrador inicial usando las variables `ADMIN_EMAIL`, `ADMIN_PASSWORD` y `ADMIN_NAME` del archivo `.env`:
+3. Sembrar el primer usuario `ADMIN` (solo si aún no existe ningún administrador) usando `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` y `SEED_ADMIN_NAME` del archivo `.env`:
 
 ```bash
 npm run db:seed
@@ -63,10 +63,16 @@ npm run start:prod
 ```
 
 - Prefijo HTTP: `/api/v1`
-- Salud del servicio y base de datos: `GET /api/v1/health`
-- Autenticación y perfil: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/me`, `PATCH /api/v1/me`
+- Salud del servicio, PostgreSQL y PostGIS: `GET /api/v1/health`
+- Autenticación, perfil y consentimientos:
+  - `POST /api/v1/auth/register` (requiere `acceptedPrivacyVersion` vigente)
+  - `POST /api/v1/auth/login`
+  - `POST /api/v1/auth/refresh`
+  - `POST /api/v1/auth/logout` (autenticado, soporta `allSessions`)
+  - `GET /api/v1/me`, `PATCH /api/v1/me`
+  - `GET /api/v1/me/consents`, `POST /api/v1/me/consents`
 - Documentación interactiva OpenAPI: `GET /api/docs`
-- WebSocket estándar: `/ws` (autenticado mediante header `Authorization: Bearer <token>` o parámetro `?token=<token>`)
+- WebSocket estándar: `/ws` (autenticado por cabecera `Authorization: Bearer <token>` en clientes nativos o primer mensaje `{ "type": "auth", "data": { "accessToken": "<token>" } }` dentro de 5 s en navegadores; nunca en URL).
 
 ## Exportar especificación OpenAPI
 

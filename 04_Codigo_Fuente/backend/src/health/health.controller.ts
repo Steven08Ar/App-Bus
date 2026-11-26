@@ -13,11 +13,14 @@ export class HealthResponseDto implements HealthStatus {
   @ApiProperty({ type: String, example: 'ok' })
   status!: 'ok';
 
+  @ApiProperty({ type: String, example: '2026-11-25T23:00:00.000Z' })
+  timestamp!: string;
+
   @ApiProperty({ type: String, example: 'up' })
   database!: 'up';
 
-  @ApiProperty({ type: String, example: '2026-11-25T23:40:00.000Z' })
-  timestamp!: string;
+  @ApiProperty({ type: String, example: 'up' })
+  postgis!: 'up';
 }
 
 @ApiTags('Salud')
@@ -28,10 +31,12 @@ export class HealthController {
 
   @Get()
   @ApiOperation({
-    summary: 'Verifica el estado del servicio y la base de datos',
+    summary: 'Verifica el estado del servicio, PostgreSQL y PostGIS',
   })
   @ApiOkResponse({ type: HealthResponseDto, description: 'Servicio operativo' })
-  @ApiServiceUnavailableResponse({ description: 'Base de datos no disponible' })
+  @ApiServiceUnavailableResponse({
+    description: 'Base de datos o PostGIS no disponible',
+  })
   check(): Promise<HealthStatus> {
     return this.healthService.check();
   }

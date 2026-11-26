@@ -1,8 +1,10 @@
 import { plainToInstance, Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
@@ -15,13 +17,33 @@ import {
 export const NODE_ENVS = ['development', 'test', 'production'] as const;
 export type NodeEnv = (typeof NODE_ENVS)[number];
 
+function toOptionalInt(defaultValue: number) {
+  return ({ value }: { value: unknown }): number =>
+    value === undefined || value === '' ? defaultValue : Number(value);
+}
+
+function toOptionalBoolean(defaultValue: boolean) {
+  return ({ value }: { value: unknown }): unknown => {
+    if (value === undefined || value === '') {
+      return defaultValue;
+    }
+    if (typeof value === 'boolean') {
+      return value;
+    }
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true' || normalized === '1') return true;
+      if (normalized === 'false' || normalized === '0') return false;
+    }
+    return value;
+  };
+}
+
 export class EnvironmentVariables {
   @IsIn(NODE_ENVS)
   NODE_ENV: NodeEnv = 'development';
 
-  @Transform(({ value }) =>
-    value === undefined || value === '' ? 3000 : Number(value),
-  )
+  @Transform(toOptionalInt(3000))
   @IsInt()
   @Min(1)
   @Max(65535)
@@ -43,33 +65,70 @@ export class EnvironmentVariables {
   })
   JWT_ACCESS_SECRET!: string;
 
-  @IsString()
-  @Matches(/^\d+(s|m|h|d)?$/, {
-    message: 'JWT_ACCESS_TTL debe ser un número o duración como 900s, 15m, 1h',
-  })
-  JWT_ACCESS_TTL = '900s';
+  @Transform(toOptionalInt(900))
+  @IsInt()
+  @Min(60)
+  @Max(86400)
+  JWT_ACCESS_TTL_SECONDS = 900;
 
-  @Transform(({ value }) =>
-    value === undefined || value === '' ? 30 : Number(value),
-  )
+  @Transform(toOptionalInt(30))
   @IsInt()
   @Min(1)
   @Max(365)
   REFRESH_TTL_DAYS = 30;
 
-  @Transform(({ value }) =>
-    value === undefined || value === '' ? 60000 : Number(value),
-  )
+  @IsString()
+  @IsNotEmpty()
+  PRIVACY_POLICY_VERSION = '0.1.0-borrador';
+
+  @IsString()
+  @MinLength(16, {
+    message: 'PRIVACY_HMAC_SECRET debe tener al menos 16 caracteres',
+  })
+  PRIVACY_HMAC_SECRET!: string;
+
+  @Transform(toOptionalBoolean(true))
+  @IsBoolean()
+  FEATURE_QR_BOARDING_ENABLED = true;
+
+  @Transform(toOptionalInt(60000))
   @IsInt()
   @Min(1000)
   THROTTLE_TTL = 60000;
 
-  @Transform(({ value }) =>
-    value === undefined || value === '' ? 100 : Number(value),
-  )
+  @Transform(toOptionalInt(120))
   @IsInt()
   @Min(1)
-  THROTTLE_LIMIT = 100;
+  THROTTLE_LIMIT = 120;
+
+  @Transform(toOptionalInt(10))
+  @IsInt()
+  @Min(1)
+  THROTTLE_LOGIN_LIMIT = 10;
+
+  @Transform(toOptionalInt(5))
+  @IsInt()
+  @Min(1)
+  THROTTLE_REGISTER_LIMIT = 5;
+
+  @Transform(toOptionalInt(10))
+  @IsInt()
+  @Min(1)
+  THROTTLE_REFRESH_LIMIT = 10;
+
+  @IsOptional()
+  @IsEmail()
+  SEED_ADMIN_EMAIL?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  SEED_ADMIN_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  SEED_ADMIN_NAME?: string;
 
   @IsOptional()
   @IsEmail()
@@ -85,13 +144,29 @@ export class EnvironmentVariables {
   @MinLength(2)
   ADMIN_NAME?: string;
 
-  @Transform(({ value }) =>
-    value === undefined || value === '' ? 30 : Number(value),
-  )
+  @Transform(toOptionalInt(7))
   @IsInt()
   @Min(1)
   @Max(3650)
-  RETENTION_DAYS = 30;
+  RETENTION_REFRESH_TOKENS_DAYS = 7;
+
+  @Transform(toOptionalInt(30))
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  RETENTION_BUS_POSITIONS_DAYS = 30;
+
+  @Transform(toOptionalInt(30))
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  RETENTION_BOARDINGS_DAYS = 30;
+
+  @Transform(toOptionalInt(90))
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  RETENTION_AUDIT_LOGS_DAYS = 90;
 }
 
 export function validateEnv(

@@ -23,7 +23,7 @@ cp .env.example .env
 
 ## Base de datos y migraciones
 
-1. Levantar PostgreSQL con PostGIS:
+1. Levantar PostgreSQL con PostGIS (puerto `5434` en desarrollo; el servicio de pruebas `db-test` expone el `5435`):
 
 ```bash
 docker compose up -d db
@@ -35,7 +35,13 @@ docker compose up -d db
 npm run db:migrate
 ```
 
-3. (Cuando existan cambios en el esquema) generar una nueva migración SQL:
+3. Crear o actualizar el administrador inicial usando las variables `ADMIN_EMAIL`, `ADMIN_PASSWORD` y `ADMIN_NAME` del archivo `.env`:
+
+```bash
+npm run db:seed
+```
+
+4. (Cuando existan cambios en el esquema) generar una nueva migración SQL:
 
 ```bash
 npm run db:generate
@@ -58,6 +64,7 @@ npm run start:prod
 
 - Prefijo HTTP: `/api/v1`
 - Salud del servicio y base de datos: `GET /api/v1/health`
+- Autenticación y perfil: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/me`, `PATCH /api/v1/me`
 - Documentación interactiva OpenAPI: `GET /api/docs`
 - WebSocket estándar: `/ws` (autenticado mediante header `Authorization: Bearer <token>` o parámetro `?token=<token>`)
 

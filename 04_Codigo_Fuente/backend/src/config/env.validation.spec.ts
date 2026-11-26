@@ -4,7 +4,7 @@ describe('validateEnv', () => {
   const validConfig: Record<string, unknown> = {
     NODE_ENV: 'development',
     PORT: '3000',
-    DATABASE_URL: 'postgresql://appbus:clave@localhost:5432/appbus',
+    DATABASE_URL: 'postgresql://appbus:clave@localhost:5434/appbus',
     CORS_ORIGINS: 'http://localhost:3001, http://localhost:5173',
     JWT_ACCESS_SECRET: 'secreto-de-prueba-con-mas-de-32-caracteres',
     JWT_ACCESS_TTL: '900s',

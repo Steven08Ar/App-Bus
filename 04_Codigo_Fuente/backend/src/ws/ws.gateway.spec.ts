@@ -18,12 +18,14 @@ describe('AppWsGateway', () => {
   };
 
   it('autentica por query ?token= y envía mensaje hello', async () => {
-    const verifyToken = jest.fn().mockResolvedValue({
-      sub: '00000000-0000-4000-8000-000000000001',
+    const verifyActiveUser = jest.fn().mockResolvedValue({
+      userId: '00000000-0000-4000-8000-000000000001',
       role: 'USUARIO',
+      email: 'laura@ejemplo.edu.co',
+      name: 'Laura Gómez',
     });
     const gateway = new AppWsGateway({
-      verifyToken,
+      verifyActiveUser,
     } as unknown as AccessTokenService);
     const { socket, send, close } = createMockSocket();
     const request = {
@@ -33,7 +35,7 @@ describe('AppWsGateway', () => {
 
     await gateway.handleConnection(socket, request);
 
-    expect(verifyToken).toHaveBeenCalledWith('jwt-valido');
+    expect(verifyActiveUser).toHaveBeenCalledWith('jwt-valido');
     expect(close).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledWith(
       JSON.stringify({
@@ -51,11 +53,11 @@ describe('AppWsGateway', () => {
   });
 
   it('cierra con código 4401 si no se envía token o es inválido', async () => {
-    const verifyToken = jest
+    const verifyActiveUser = jest
       .fn()
       .mockRejectedValue(new UnauthorizedException());
     const gateway = new AppWsGateway({
-      verifyToken,
+      verifyActiveUser,
     } as unknown as AccessTokenService);
 
     const noToken = createMockSocket();

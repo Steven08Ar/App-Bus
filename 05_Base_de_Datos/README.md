@@ -28,6 +28,7 @@ Especificación física y relacional de la base de datos única del sistema, ges
 ```mermaid
 erDiagram
     users ||--o{ refresh_tokens : "posee"
+    users ||--o{ user_consents : "otorga"
     users ||--o| buses : "opera (opcional)"
     users ||--o{ trips : "conduce (BUS)"
     users ||--o{ boardings : "aborda (USUARIO)"
@@ -64,6 +65,15 @@ erDiagram
         timestamptz revoked_at
         uuid replaced_by_token_id FK
         timestamptz created_at
+    }
+
+    user_consents {
+        uuid id PK
+        uuid user_id FK
+        varchar consent_type
+        text version
+        timestamptz accepted_at
+        timestamptz revoked_at
     }
 
     buses {
@@ -183,7 +193,7 @@ erDiagram
         varchar subject_ref_hash
         varchar request_type
         varchar status
-        text reason
+        varchar reason
         timestamptz requested_at
         timestamptz completed_at
         text summary
@@ -247,7 +257,25 @@ Sesiones de refresco rotativas. Nunca almacena el token en claro.
 
 ---
 
-### 3.3 `buses`
+### 3.3 `user_consents` *(prueba verificable de autorización)*
+Registra la aceptación y revocación de la política de privacidad y de la autorización de ubicación laboral para el perfil `BUS`.
+
+| Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | No | `gen_random_uuid()` | `PRIMARY KEY`. |
+| `user_id` | `uuid` | No | — | `REFERENCES users(id) ON DELETE CASCADE`. |
+| `consent_type` | `varchar(32)` | No | — | `CHECK (consent_type IN ('PRIVACY_POLICY', 'BUS_LOCATION'))`. |
+| `version` | `text` | No | — | Versión aceptada (ej. `2026-11-v1`, contrastada contra `PRIVACY_POLICY_VERSION`). |
+| `accepted_at` | `timestamptz` | No | `now()` | Instante exacto de aceptación UTC. |
+| `revoked_at` | `timestamptz` | Sí | `NULL` | `NULL` mientras está vigente; marcado al reemplazar por versión nueva o al suprimir cuenta. |
+
+**Índices:**
+- `user_consents_active_uidx`: `CREATE UNIQUE INDEX ... ON user_consents(user_id, consent_type) WHERE revoked_at IS NULL;` *(garantiza a lo sumo un consentimiento vigente por tipo y usuario)*.
+- `user_consents_user_idx` sobre `(user_id, accepted_at DESC)`.
+
+---
+
+### 3.4 `buses`
 Catálogo de vehículos universitarios.
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
@@ -267,7 +295,7 @@ Catálogo de vehículos universitarios.
 
 ---
 
-### 3.4 `routes`
+### 3.5 `routes`
 Trazados geográficos dirigidos de cada ruta universitaria.
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
@@ -290,7 +318,7 @@ Trazados geográficos dirigidos de cada ruta universitaria.
 
 ---
 
-### 3.5 `stops`
+### 3.6 `stops`
 Catálogo maestro de paradas físicas.
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
@@ -311,7 +339,7 @@ Catálogo maestro de paradas físicas.
 
 ---
 
-### 3.6 `route_stops`
+### 3.7 `route_stops`
 Tabla intermedia que asigna paradas ordenadas a una ruta y precalcula su posición sobre la `LineString`.
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
@@ -332,7 +360,7 @@ Tabla intermedia que asigna paradas ordenadas a una ruta y precalcula su posici�
 
 ---
 
-### 3.7 `trips`
+### 3.8 `trips`
 Representa cada recorrido operado por un bus y mantiene el último estado proyectado para consultas `O(1)` en `/buses/live` y `/stops/:stopId/eta`.
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
@@ -361,7 +389,7 @@ Representa cada recorrido operado por un bus y mantiene el último estado proyec
 
 ---
 
-### 3.8 `bus_positions`
+### 3.9 `bus_positions`
 Serie temporal de telemetría de viajes con retención limitada.
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
@@ -389,7 +417,7 @@ Serie temporal de telemetría de viajes con retención limitada.
 
 ---
 
-### 3.9 `qr_signing_keys`
+### 3.10 `qr_signing_keys`
 Claves asimétricas **Ed25519** usadas para firmar y verificar los códigos QR dinámicos `ab1`.
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
@@ -398,19 +426,20 @@ Claves asimétricas **Ed25519** usadas para firmar y verificar los códigos QR d
 | `algorithm` | `varchar(16)` | No | `'Ed25519'` | `CHECK (algorithm = 'Ed25519')`. |
 | `public_key_pem` | `text` | No | — | Clave pública SPKI en PEM. |
 | `public_key_raw_b64url` | `varchar(64)` | No | — | Clave pública cruda de 32 bytes codificada en Base64URL sin `=`. |
-| `private_key_encrypted` | `text` | No | — | Clave privada PKCS#8 cifrada con AES-256-GCM usando clave maestra del entorno (`QR_KEY_ENCRYPTION_SECRET`), nunca expuesta por API. |
+| `private_key_encrypted` | `text` | Sí | `NULL` | Clave privada PKCS#8 cifrada con AES-256-GCM (`QR_KEY_ENCRYPTION_SECRET`), nunca expuesta por API. **Se borra a `NULL` inmediatamente cuando la clave sale de `ACTIVE`.** |
 | `status` | `varchar(16)` | No | `'ACTIVE'` | `CHECK (status IN ('ACTIVE', 'VERIFY_ONLY', 'REVOKED'))`. |
 | `activated_at` | `timestamptz` | No | `now()` | — |
 | `verify_until` | `timestamptz` | Sí | `NULL` | Límite para aceptar verificaciones offline de claves rotadas (`VERIFY_ONLY`). |
 | `revoked_at` | `timestamptz` | Sí | `NULL` | Fecha de revocación definitiva. |
 | `created_at` | `timestamptz` | No | `now()` | — |
 
-**Índice crítico:**
+**Restricciones e índice crítico:**
 - `qr_signing_keys_single_active_uidx`: `CREATE UNIQUE INDEX ... ON qr_signing_keys((1)) WHERE status = 'ACTIVE';` *(garantiza exactamente una sola clave activa firmante en todo momento)*.
+- `qr_signing_keys_private_only_active_chk`: `CHECK ((status = 'ACTIVE' AND private_key_encrypted IS NOT NULL) OR (status IN ('VERIFY_ONLY', 'REVOKED') AND private_key_encrypted IS NULL))`.
 
 ---
 
-### 3.10 `boardings`
+### 3.11 `boardings`
 Registro de abordajes validados y sincronizados desde el perfil `BUS`. **No almacena coordenadas del estudiante.**
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
@@ -420,8 +449,8 @@ Registro de abordajes validados y sincronizados desde el perfil `BUS`. **No alma
 | `trip_id` | `uuid` | No | — | `REFERENCES trips(id) ON DELETE RESTRICT`. |
 | `bus_id` | `uuid` | No | — | `REFERENCES buses(id) ON DELETE RESTRICT`. |
 | `route_id` | `uuid` | No | — | `REFERENCES routes(id) ON DELETE RESTRICT`. |
-| `passenger_user_id` | `uuid` | Sí | `NULL` | `REFERENCES users(id) ON DELETE SET NULL` (permite conservar conteo estadístico anonimizado si el estudiante ejerce supresión). |
-| `operator_user_id` | `uuid` | Sí | `NULL` | `REFERENCES users(id) ON DELETE SET NULL`. |
+| `passenger_user_id` | `uuid` | Sí | `NULL` | `REFERENCES users(id) ON DELETE SET NULL` (se pone a `NULL` al suprimir cuenta o vencer retención). |
+| `operator_user_id` | `uuid` | Sí | `NULL` | `REFERENCES users(id) ON DELETE SET NULL` (se pone a `NULL` al suprimir cuenta o vencer retención). |
 | `stop_id` | `uuid` | Sí | `NULL` | `REFERENCES stops(id) ON DELETE SET NULL`, parada aproximada reportada por el bus. |
 | `qr_jti` | `uuid` | No | — | `UNIQUE`, barrera global anti-repetición de tokens QR. |
 | `qr_kid` | `varchar(32)` | No | — | `REFERENCES qr_signing_keys(kid) ON DELETE RESTRICT`. |
@@ -430,46 +459,49 @@ Registro de abordajes validados y sincronizados desde el perfil `BUS`. **No alma
 | `synced_at` | `timestamptz` | No | `now()` | Instante en que el servidor validó y persistió el evento. |
 | `created_at` | `timestamptz` | No | `now()` | — |
 
-**Índices y regla pendiente `#15`:**
+**Índices (incluye unicidad `#15a`):**
 - `boardings_client_event_uidx` (`UNIQUE` sobre `client_event_id`).
 - `boardings_qr_jti_uidx` (`UNIQUE` sobre `qr_jti`).
+- `boardings_trip_passenger_uidx`: `CREATE UNIQUE INDEX ... ON boardings(trip_id, passenger_user_id) WHERE passenger_user_id IS NOT NULL;` *(garantiza **un solo abordaje por estudiante y viaje** conforme a `#15a`, devolviendo `REJECTED_DUPLICATE_IN_TRIP` ante un segundo intento)*.
 - `boardings_passenger_scanned_idx` sobre `(passenger_user_id, scanned_at DESC)`.
 - `boardings_trip_scanned_idx` sobre `(trip_id, scanned_at DESC)`.
 - `boardings_scanned_at_idx` sobre `(scanned_at)` (para purga/anonimización por retención).
-- *Índice opcional según decisión `#15` (Opción A vs. Opción B):* si el dueño prohíbe dos abordajes de un mismo estudiante en el mismo viaje, se agrega `CREATE UNIQUE INDEX boardings_trip_passenger_uidx ON boardings(trip_id, passenger_user_id) WHERE passenger_user_id IS NOT NULL;`.
 
 ---
 
-### 3.11 `privacy_requests`
+### 3.12 `privacy_requests`
 Trazabilidad de solicitudes de exportación y supresión de datos personales.
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | No | `gen_random_uuid()` | `PRIMARY KEY`. |
-| `user_id` | `uuid` | Sí | `NULL` | `REFERENCES users(id) ON DELETE SET NULL`. |
+| `user_id` | `uuid` | Sí | `NULL` | `REFERENCES users(id) ON DELETE SET NULL` (se establece en `NULL` en supresión). |
 | `subject_ref_hash` | `varchar(64)` | No | — | HMAC-SHA256 del identificador del titular usando `PRIVACY_HMAC_SECRET`, para evitar guardar su correo tras eliminar la cuenta. |
 | `request_type` | `varchar(16)` | No | — | `CHECK (request_type IN ('EXPORT', 'DELETE'))`. |
 | `status` | `varchar(16)` | No | `'COMPLETADA'` | `CHECK (status IN ('PENDIENTE', 'COMPLETADA', 'RECHAZADA'))`. |
-| `reason` | `text` | Sí | `NULL` | Motivo opcional proporcionado por el titular (no incluir datos sensibles adicionales). |
+| `reason` | `varchar(300)` | Sí | `NULL` | Motivo opcional acotado a 300 caracteres; **se redacta automáticamente a `NULL` al marcar `status = 'COMPLETADA'`**. |
 | `requested_at` | `timestamptz` | No | `now()` | — |
 | `completed_at` | `timestamptz` | Sí | `NULL` | — |
 | `summary` | `text` | Sí | `NULL` | Resultado técnico de la operación. |
 
+**Índices:**
+- `privacy_requests_completed_at_idx` sobre `(completed_at)` (para purga por `RETENTION_PRIVACY_REQUESTS_DAYS`).
+
 ---
 
-### 3.12 `security_audit_logs`
+### 3.13 `security_audit_logs`
 Bitácora de eventos de seguridad (sin PII en texto libre, ni tokens ni coordenadas de usuarios).
 
 | Columna | Tipo SQL | Nulo | Por defecto | Restricciones / Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | No | `gen_random_uuid()` | `PRIMARY KEY`. |
-| `actor_user_id` | `uuid` | Sí | `NULL` | `REFERENCES users(id) ON DELETE SET NULL`. |
+| `actor_user_id` | `uuid` | Sí | `NULL` | `REFERENCES users(id) ON DELETE SET NULL` (puesto a `NULL` en supresión completa). |
 | `actor_role` | `varchar(16)` | Sí | `NULL` | Rol en el momento del evento. |
-| `event_type` | `varchar(64)` | No | — | Ej.: `LOGIN_FAILED`, `REFRESH_REUSE_DETECTED`, `QR_KEY_ROTATED`, `QR_REPLAY_DETECTED`, `ADMIN_BOARDINGS_READ`, `ROLE_CHANGED`, `PRIVACY_DELETED`. |
-| `target_type` | `varchar(32)` | Sí | `NULL` | Ej.: `user`, `qr_key`, `boarding`, `trip`. |
+| `event_type` | `varchar(64)` | No | — | Ej.: `LOGIN_FAILED`, `REFRESH_REUSE_DETECTED`, `QR_KEY_ROTATED`, `QR_REPLAY_DETECTED`, `ADMIN_TRIPS_READ`, `ADMIN_BOARDINGS_READ`, `ADMIN_PRIVACY_READ`, `ROLE_CHANGED`, `PRIVACY_EXPORTED`, `PRIVACY_DELETED`. |
+| `target_type` | `varchar(32)` | Sí | `NULL` | Ej.: `user`, `qr_key`, `boarding`, `trip`, `privacy_request`. |
 | `target_id` | `varchar(64)` | Sí | `NULL` | UUID o `kid` del objeto afectado. |
 | `outcome` | `varchar(16)` | No | — | `CHECK (outcome IN ('SUCCESS', 'FAILURE', 'BLOCKED'))`. |
-| `ip_hash` | `varchar(64)` | Sí | `NULL` | HMAC-SHA256 truncado de la IP origen para detectar ráfagas sin almacenar IPs permanentes. |
+| `ip_hash` | `varchar(64)` | Sí | `NULL` | HMAC-SHA256 truncado de la IP usando **una sal efímera que rota a diario en UTC** (descartando la sal del día anterior), evitando correlación entre días distintos. |
 | `metadata_json` | `jsonb` | No | `'{}'::jsonb` | Metadatos técnicos mínimos (nunca JWT, contraseñas, QR ni coordenadas). |
 | `created_at` | `timestamptz` | No | `now()` | — |
 
@@ -523,19 +555,42 @@ Bitácora de eventos de seguridad (sin PII en texto libre, ni tokens ni coordena
    ORDER BY distance_meters ASC;
    ```
 
+4. **Transacción de supresión completa (`POST /api/v1/me/privacy/delete`):**
+   ```sql
+   -- Dentro de una transacción serializada / READ COMMITTED tras validar reglas de negocio:
+   UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1;
+   UPDATE user_consents SET revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1;
+   UPDATE boardings SET passenger_user_id = NULL WHERE passenger_user_id = $1;
+   UPDATE boardings SET operator_user_id = NULL WHERE operator_user_id = $1;
+   UPDATE trips SET operator_user_id = NULL WHERE operator_user_id = $1 AND status <> 'EN_CURSO';
+   UPDATE buses SET assigned_operator_user_id = NULL WHERE assigned_operator_user_id = $1;
+   UPDATE privacy_requests SET user_id = NULL WHERE user_id = $1;
+   UPDATE security_audit_logs SET actor_user_id = NULL WHERE actor_user_id = $1;
+   UPDATE users
+      SET name = 'Cuenta eliminada',
+          email = 'deleted+' || id::text || '@redacted.invalid',
+          password_hash = $2,
+          is_active = false,
+          updated_at = now()
+    WHERE id = $1;
+   INSERT INTO privacy_requests (user_id, subject_ref_hash, request_type, status, reason, completed_at, summary)
+   VALUES (NULL, $3, 'DELETE', 'COMPLETADA', NULL, now(), 'Cuenta anonimizada y referencias desvinculadas');
+   ```
+
 ---
 
-## 5. Política de retención, purga y opciones pendientes (`#10` y `#15`)
+## 5. Política de retención, purga y opciones pendientes (`#10` y `#15c`)
 
 El backend incluye una tarea programada diaria de limpieza que borra o anonimiza por lotes según variables de entorno (por defecto con valores conservadores mínimos mientras el dueño y la asesoría legal confirman los plazos definitivos):
 
-| Tabla | Qué se conserva y por cuánto tiempo | Variable de entorno (sugerida) | Opciones pendientes del dueño / revisión legal (`#15`) |
+| Tabla | Qué se conserva y por cuánto tiempo | Variable de entorno (sugerida) | Opciones pendientes del dueño / revisión legal (`#15c`) |
 | --- | --- | --- | --- |
 | `users` | Mientras la cuenta exista o hasta que el titular solicite supresión (`POST /me/privacy/delete`). | — | Revisión legal sobre cuentas inactivas de egresados o periodos sin uso. |
 | `refresh_tokens` | Se purgan registros expirados o revocados tras **7 días** de su vencimiento/revocación. | `RETENTION_REFRESH_TOKENS_DAYS=7` | Sin requerimiento especial: solo higiene técnica. |
+| `user_consents` | Prueba de aceptación (`PRIVACY_POLICY`, `BUS_LOCATION`); se revoca en supresión. | — | Verificar con asesoría legal cuánto tiempo debe conservarse prueba disociada tras supresión. |
 | `bus_positions` | Serie temporal GPS detallada del recorrido. | `RETENTION_BUS_POSITIONS_DAYS=30` | **Opción A:** 7 a 30 días en tabla cruda y luego borrado definitivo (mínimo necesario).<br>**Opción B:** 90 a 180 días para análisis de puntualidad y tiempos históricos de ruta. |
-| `trips` | Metadatos del viaje (`route_id`, `bus_id`, inicio, fin). | Configurable | Al superar el plazo de retención del vínculo con el conductor, poner `operator_user_id = NULL` conservando métricas agregadas por ruta/bus. |
-| `boardings` | Quién (`passenger_user_id`), en qué viaje/bus y a qué hora abordó. | `RETENTION_BOARDINGS_DAYS=30` | **Opción A (minimización estricta):** conservar vínculo con `passenger_user_id` solo 24–72 horas para auditoría antifraude y luego anonimizar (`passenger_user_id = NULL`, `operator_user_id = NULL`) reteniendo solo totales por viaje.<br>**Opción B (retención operativa mensual/semestral):** conservar 30 a 180 días (periodo académico) y luego anonimizar o borrar.<br>**Opción C:** no activar módulo QR en v1 (`#2` Opción A). |
-| `privacy_requests` | Evidencia de cumplimiento de exportación/supresión (usando `subject_ref_hash`, sin email en claro). | Según plazo legal aplicable | Verificar plazo mínimo de conservación de prueba de cumplimiento con asesoría legal. |
-| `security_audit_logs` | Eventos de seguridad sin PII en texto libre. | `RETENTION_AUDIT_LOGS_DAYS=90` | **Opción A:** 90 días.<br>**Opción B:** 180 días. |
-| `qr_signing_keys` | Claves públicas y metadatos históricos mientras existan abordajes no purgados que las referencien (`kid`). | — | El material privado de claves `REVOKED` puede destruirse una vez no existan firmas verificables pendientes (tras `verify_until + QR_OFFLINE_MAX_SYNC_HOURS`). |
+| `trips` | Metadatos del viaje (`route_id`, `bus_id`, inicio, fin) y ubicación final del viaje cerrado. | `RETENTION_TRIP_OPERATOR_DAYS=30` | Al vencer `RETENTION_TRIP_OPERATOR_DAYS` en viajes cerrados (`status <> 'EN_CURSO'`), limpiar `operator_user_id = NULL`, `last_position_geom = NULL` y `last_snapped_geom = NULL`, conservando métricas agregadas por ruta/bus. |
+| `boardings` | Quién (`passenger_user_id`), en qué viaje/bus y a qué hora abordó (máx. 1 por usuario y viaje). | `RETENTION_BOARDINGS_DAYS=30` | **Opción A (minimización estricta):** conservar vínculo con `passenger_user_id` y `operator_user_id` solo 24–72 horas (cubriendo `QR_OFFLINE_MAX_SYNC_HOURS=72`) y luego poner ambos a `NULL` reteniendo solo totales por viaje.<br>**Opción B (retención operativa mensual/semestral):** conservar 30 a 180 días (periodo académico) y luego anonimizar o borrar. |
+| `privacy_requests` | Evidencia de cumplimiento de exportación/supresión (`subject_ref_hash`, sin email en claro y `reason = NULL` al completar). | `RETENTION_PRIVACY_REQUESTS_DAYS=365` | Verificar plazo mínimo de conservación de prueba de cumplimiento y prescripción aplicable con asesoría legal. |
+| `security_audit_logs` | Eventos de seguridad sin PII en texto libre (`ip_hash` con sal diaria rotativa). | `RETENTION_AUDIT_LOGS_DAYS=90` | **Opción A:** 30 a 90 días.<br>**Opción B:** 180 días. |
+| `qr_signing_keys` | Claves públicas y metadatos históricos mientras existan abordajes no purgados que las referencien (`kid`). | — | **Ya implementado en esquema:** `private_key_encrypted` se destruye (`NULL`) inmediatamente cuando la clave sale de estado `ACTIVE`. |

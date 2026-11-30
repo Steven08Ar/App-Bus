@@ -126,6 +126,42 @@ function verificarQr(qr: string, clave: { publicKeyRawB64Url: string; status: st
 En Android (Kotlin) e iOS (Swift) la clave cruda de 32 bytes (`publicKeyRawB64Url`) sirve directamente con las APIs
 Ed25519 de cada plataforma.
 
+## Privacidad y retención de datos
+
+- `GET /api/v1/me/privacy/export`: el titular descarga en JSON su cuenta, sus consentimientos, el número de sesiones
+  activas, sus solicitudes de privacidad y la sección de cada módulo con datos suyos (por ejemplo, viajes o abordajes).
+  Nunca incluye datos de otras personas. Deja evidencia en `privacy_requests` y el evento `PRIVACY_EXPORTED`.
+- `POST /api/v1/me/privacy/delete` (`currentPassword` obligatorio, `reason` opcional de máx. 300 caracteres que no se
+  conserva): en una sola transacción revoca sesiones y consentimientos, desvincula auditoría y solicitudes, pide a cada
+  módulo que anonimice sus datos y anonimiza la cuenta (`Cuenta eliminada`, `deleted+<id>@redacted.invalid`, inactiva y
+  con una contraseña inutilizable). Si un módulo no puede (por ejemplo, un viaje en curso) o es el último administrador
+  activo, responde `409` y no cambia nada. Después cierra los sockets de la persona (`4001`).
+- `GET /api/v1/admin/privacy-requests` (Administrador): listado paginado sin correos ni motivos, con auditoría
+  `ADMIN_PRIVACY_READ`. El titular se identifica solo por `subjectRefHash` (HMAC del correo con `PRIVACY_HMAC_SECRET`).
+
+### Cómo se integra cada módulo
+
+Cada módulo con datos personales implementa `PrivacyContributor` (`src/privacy-registry/privacy-contributor.ts`) y se
+registra en `PrivacyRegistry` en su `onModuleInit`:
+
+- `exportUserData(userId)`: si devuelve un objeto, sus claves pasan al nivel superior del paquete (por ejemplo
+  `{ assignedBuses, operatedTrips }`); si devuelve una lista, va bajo la clave del módulo (por ejemplo `boardings`).
+  Nunca puede sobrescribir las claves propias del paquete ni las de otro módulo.
+- `anonymizeUser(userId, tx)`: se ejecuta dentro de la transacción de supresión; un error la revierte entera.
+- `purgeExpired(now)`: lo llama la tarea de retención.
+
+### Retención automática
+
+Una tarea purga lo vencido según los `RETENTION_*_DAYS`: la primera vez un minuto después de arrancar y luego cada
+`RETENTION_JOB_INTERVAL_MINUTES` (por defecto, una vez al día). Se desactiva con `RETENTION_JOB_ENABLED=false` y se
+puede ejecutar a mano:
+
+```bash
+npm run retention:run
+```
+
+Los plazos son configurables mientras se confirman con asesoría legal (ver `05_Base_de_Datos/README.md`, sección 5).
+
 ## Exportar especificación OpenAPI
 
 Genera y actualiza `02_Documentacion/openapi.yaml` directamente desde el código:

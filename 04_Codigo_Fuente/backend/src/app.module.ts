@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { AdminUsersModule } from './admin-users/admin-users.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
@@ -31,6 +32,7 @@ import { WsModule } from './ws/ws.module';
     AuditModule,
     WsModule,
     AuthModule,
+    AdminUsersModule,
     HealthModule,
   ],
   providers: [

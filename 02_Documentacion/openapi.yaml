@@ -210,6 +210,619 @@ paths:
       summary: Verifica el estado del servicio, PostgreSQL y PostGIS
       tags:
         - Salud
+  /api/v1/routes:
+    get:
+      operationId: FleetController_listRoutes
+      parameters:
+        - name: page
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 2147483647
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
+            type: number
+        - name: includeInactive
+          required: false
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoutePageResponse"
+      security:
+        - bearer: []
+      tags:
+        - Fleet
+  /api/v1/routes/{routeId}:
+    get:
+      operationId: FleetController_getRoute
+      parameters:
+        - name: routeId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteDetailResponse"
+      security:
+        - bearer: []
+      tags:
+        - Fleet
+  /api/v1/routes/{routeId}/stops:
+    get:
+      operationId: FleetController_listRouteStops
+      parameters:
+        - name: routeId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteStopsResponse"
+      security:
+        - bearer: []
+      tags:
+        - Fleet
+  /api/v1/stops:
+    get:
+      operationId: FleetController_listStops
+      parameters:
+        - name: page
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 2147483647
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
+            type: number
+        - name: q
+          required: false
+          in: query
+          schema:
+            maxLength: 60
+            type: string
+        - name: lat
+          required: false
+          in: query
+          schema:
+            minimum: -90
+            maximum: 90
+            type: number
+        - name: lng
+          required: false
+          in: query
+          schema:
+            minimum: -180
+            maximum: 180
+            type: number
+        - name: radiusMeters
+          required: false
+          in: query
+          schema:
+            minimum: 50
+            maximum: 5000
+            default: 800
+            type: number
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopPageResponse"
+      security:
+        - bearer: []
+      tags:
+        - Fleet
+  /api/v1/admin/buses:
+    get:
+      operationId: AdminFleetController_listBuses
+      parameters:
+        - name: page
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 2147483647
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
+            type: number
+        - name: isActive
+          required: false
+          in: query
+          schema:
+            type: boolean
+        - name: q
+          required: false
+          in: query
+          schema:
+            maxLength: 60
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusPageResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+    post:
+      operationId: AdminFleetController_createBus
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBusDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+  /api/v1/admin/buses/{busId}:
+    get:
+      operationId: AdminFleetController_getBus
+      parameters:
+        - name: busId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+    patch:
+      operationId: AdminFleetController_updateBus
+      parameters:
+        - name: busId
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBusDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+    delete:
+      operationId: AdminFleetController_removeBus
+      parameters:
+        - name: busId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "204":
+          description: ""
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+  /api/v1/admin/routes:
+    get:
+      operationId: AdminFleetController_listRoutes
+      parameters:
+        - name: page
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 2147483647
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
+            type: number
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoutePageResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+    post:
+      operationId: AdminFleetController_createRoute
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRouteDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteDetailResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+  /api/v1/admin/routes/{routeId}:
+    patch:
+      operationId: AdminFleetController_updateRoute
+      parameters:
+        - name: routeId
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRouteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteDetailResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+  /api/v1/admin/routes/{routeId}/stops:
+    put:
+      operationId: AdminFleetController_replaceRouteStops
+      parameters:
+        - name: routeId
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceRouteStopsDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RouteStopResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+  /api/v1/admin/stops:
+    get:
+      operationId: AdminFleetController_listStops
+      parameters:
+        - name: page
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 2147483647
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
+            type: number
+        - name: isActive
+          required: false
+          in: query
+          schema:
+            type: boolean
+        - name: q
+          required: false
+          in: query
+          schema:
+            maxLength: 60
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopPageResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+    post:
+      operationId: AdminFleetController_createStop
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStopDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+  /api/v1/admin/stops/{stopId}:
+    patch:
+      operationId: AdminFleetController_updateStop
+      parameters:
+        - name: stopId
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStopDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopResponse"
+      security:
+        - bearer: []
+      tags:
+        - Admin fleet
+  /api/v1/trips/active:
+    get:
+      operationId: TripsController_active
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/BusActiveTripResponse"
+                  - $ref: "#/components/schemas/AdminActiveTripsResponse"
+      security:
+        - bearer: []
+      tags:
+        - Trips
+  /api/v1/trips/start:
+    post:
+      operationId: TripsController_start
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartTripDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripResponse"
+      security:
+        - bearer: []
+      tags:
+        - Trips
+  /api/v1/trips/{tripId}/end:
+    post:
+      operationId: TripsController_end
+      parameters:
+        - name: tripId
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndTripDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripResponse"
+      security:
+        - bearer: []
+      tags:
+        - Trips
+  /api/v1/buses/live:
+    get:
+      operationId: TelemetryController_live
+      parameters:
+        - name: routeId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveResponse"
+      security:
+        - bearer: []
+      tags:
+        - Telemetry
+  /api/v1/trips/{tripId}/positions:
+    post:
+      operationId: TelemetryController_addOne
+      parameters:
+        - name: tripId
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PositionDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PositionResponse"
+      security:
+        - bearer: []
+      tags:
+        - Telemetry
+  /api/v1/trips/{tripId}/positions/batch:
+    post:
+      operationId: TelemetryController_addBatch
+      parameters:
+        - name: tripId
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PositionBatchDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PositionBatchResponse"
+      security:
+        - bearer: []
+      tags:
+        - Telemetry
+  /api/v1/stops/{stopId}/eta:
+    get:
+      operationId: EtaController_forStop
+      parameters:
+        - name: stopId
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: routeId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EtaResponse"
+      security:
+        - bearer: []
+      tags:
+        - ETA
 info:
   title: App Bus API
   description: API central y servicio en tiempo real para el seguimiento de buses
@@ -444,3 +1057,852 @@ components:
         - timestamp
         - database
         - postgis
+    RouteListItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        colorHex:
+          type: string
+        lengthMeters:
+          type: number
+        isActive:
+          type: boolean
+        stopsCount:
+          type: number
+      required:
+        - id
+        - code
+        - name
+        - description
+        - colorHex
+        - lengthMeters
+        - isActive
+        - stopsCount
+    RoutePageResponse:
+      type: object
+      properties:
+        total:
+          type: number
+        page:
+          type: number
+        limit:
+          type: number
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RouteListItem"
+      required:
+        - total
+        - page
+        - limit
+        - items
+    LineStringDto:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - LineString
+        coordinates:
+          type: array
+          minItems: 2
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+      required:
+        - type
+        - coordinates
+    LocationDto:
+      type: object
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+      required:
+        - lat
+        - lng
+    RouteStopResponse:
+      type: object
+      properties:
+        stopId:
+          type: string
+          format: uuid
+        sequence:
+          type: number
+        code:
+          type: string
+        name:
+          type: string
+        addressHint:
+          type: string
+          nullable: true
+        location:
+          $ref: "#/components/schemas/LocationDto"
+        lineFraction:
+          type: number
+        distanceFromStartMeters:
+          type: number
+        estimatedOffsetSeconds:
+          type: number
+      required:
+        - stopId
+        - sequence
+        - code
+        - name
+        - addressHint
+        - location
+        - lineFraction
+        - distanceFromStartMeters
+        - estimatedOffsetSeconds
+    RouteDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        colorHex:
+          type: string
+        lengthMeters:
+          type: number
+        isActive:
+          type: boolean
+        geometry:
+          $ref: "#/components/schemas/LineStringDto"
+        stops:
+          type: array
+          items:
+            $ref: "#/components/schemas/RouteStopResponse"
+      required:
+        - id
+        - code
+        - name
+        - description
+        - colorHex
+        - lengthMeters
+        - isActive
+        - geometry
+        - stops
+    RouteStopsResponse:
+      type: object
+      properties:
+        routeId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RouteStopResponse"
+      required:
+        - routeId
+        - items
+    SearchStopResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        addressHint:
+          type: string
+          nullable: true
+        location:
+          $ref: "#/components/schemas/LocationDto"
+        isActive:
+          type: boolean
+        distanceMeters:
+          type: number
+          nullable: true
+      required:
+        - id
+        - code
+        - name
+        - addressHint
+        - location
+        - isActive
+        - distanceMeters
+    StopPageResponse:
+      type: object
+      properties:
+        total:
+          type: number
+        page:
+          type: number
+        limit:
+          type: number
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchStopResponse"
+      required:
+        - total
+        - page
+        - limit
+        - items
+    BusResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        plate:
+          type: string
+        capacity:
+          type: number
+        assignedOperatorUserId:
+          type: string
+          format: uuid
+          nullable: true
+        isActive:
+          type: boolean
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - code
+        - plate
+        - capacity
+        - assignedOperatorUserId
+        - isActive
+        - createdAt
+        - updatedAt
+    BusPageResponse:
+      type: object
+      properties:
+        total:
+          type: number
+        page:
+          type: number
+        limit:
+          type: number
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BusResponse"
+      required:
+        - total
+        - page
+        - limit
+        - items
+    CreateBusDto:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 32
+        isActive:
+          type: boolean
+          default: true
+        plate:
+          type: string
+          maxLength: 20
+        capacity:
+          type: number
+          minimum: 1
+          maximum: 200
+        assignedOperatorUserId:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+        - code
+        - plate
+        - capacity
+    UpdateBusDto:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 32
+        isActive:
+          type: boolean
+          default: true
+        plate:
+          type: string
+          maxLength: 20
+        capacity:
+          type: number
+          minimum: 1
+          maximum: 200
+        assignedOperatorUserId:
+          type: string
+          format: uuid
+          nullable: true
+    CreateRouteDto:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 32
+        isActive:
+          type: boolean
+          default: true
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          nullable: true
+        colorHex:
+          type: string
+          default: "#0F766E"
+        geometry:
+          $ref: "#/components/schemas/LineStringDto"
+      required:
+        - code
+        - name
+        - geometry
+    UpdateRouteDto:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 32
+        isActive:
+          type: boolean
+          default: true
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          nullable: true
+        colorHex:
+          type: string
+          default: "#0F766E"
+        geometry:
+          $ref: "#/components/schemas/LineStringDto"
+    RouteStopDto:
+      type: object
+      properties:
+        stopId:
+          type: string
+          format: uuid
+        sequence:
+          type: number
+          minimum: 1
+        estimatedOffsetSeconds:
+          type: number
+          default: 0
+          minimum: 0
+      required:
+        - stopId
+        - sequence
+    ReplaceRouteStopsDto:
+      type: object
+      properties:
+        stops:
+          type: array
+          items:
+            $ref: "#/components/schemas/RouteStopDto"
+      required:
+        - stops
+    CreateStopDto:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 32
+        isActive:
+          type: boolean
+          default: true
+        name:
+          type: string
+          maxLength: 120
+        addressHint:
+          type: string
+          maxLength: 180
+          nullable: true
+        location:
+          $ref: "#/components/schemas/LocationDto"
+      required:
+        - code
+        - name
+        - location
+    StopResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        addressHint:
+          type: string
+          nullable: true
+        location:
+          $ref: "#/components/schemas/LocationDto"
+        isActive:
+          type: boolean
+      required:
+        - id
+        - code
+        - name
+        - addressHint
+        - location
+        - isActive
+    UpdateStopDto:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 32
+        isActive:
+          type: boolean
+          default: true
+        name:
+          type: string
+          maxLength: 120
+        addressHint:
+          type: string
+          maxLength: 180
+          nullable: true
+        location:
+          $ref: "#/components/schemas/LocationDto"
+    ActiveTripItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        busId:
+          type: string
+          format: uuid
+        routeId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: &a2
+            - EN_CURSO
+            - FINALIZADO
+            - CANCELADO
+        startedAt:
+          format: date-time
+          type: string
+        busCode:
+          type: string
+        plate:
+          type: string
+        routeCode:
+          type: string
+      required:
+        - id
+        - busId
+        - routeId
+        - status
+        - startedAt
+        - busCode
+        - plate
+        - routeCode
+    AvailableBus:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        plate:
+          type: string
+        capacity:
+          type: number
+      required:
+        - id
+        - code
+        - plate
+        - capacity
+    AvailableRoute:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - code
+        - name
+    BusActiveTripResponse:
+      type: object
+      properties:
+        activeTrip:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/ActiveTripItem"
+        availableBuses:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableBus"
+        availableRoutes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableRoute"
+      required:
+        - activeTrip
+        - availableBuses
+        - availableRoutes
+    AdminActiveTripsResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActiveTripItem"
+      required:
+        - items
+    StartTripDto:
+      type: object
+      properties:
+        busId:
+          type: string
+          format: uuid
+        routeId:
+          type: string
+          format: uuid
+      required:
+        - busId
+        - routeId
+    TripResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        busId:
+          type: string
+          format: uuid
+        routeId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: *a2
+        startedAt:
+          format: date-time
+          type: string
+        operatorUserId:
+          type: string
+          format: uuid
+          nullable: true
+        endedAt:
+          format: date-time
+          type: string
+          nullable: true
+      required:
+        - id
+        - busId
+        - routeId
+        - status
+        - startedAt
+        - operatorUserId
+        - endedAt
+    EndTripDto:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - FINALIZADO
+            - CANCELADO
+          default: FINALIZADO
+    LiveBus:
+      type: object
+      properties:
+        tripId:
+          type: string
+          format: uuid
+        busId:
+          type: string
+          format: uuid
+        busCode:
+          type: string
+        plate:
+          type: string
+        routeId:
+          type: string
+          format: uuid
+        routeCode:
+          type: string
+        routeName:
+          type: string
+        position:
+          $ref: "#/components/schemas/LocationDto"
+        snappedPosition:
+          $ref: "#/components/schemas/LocationDto"
+        routeProgress:
+          type: number
+        speedMps:
+          type: number
+          nullable: true
+        headingDeg:
+          type: number
+          nullable: true
+        offRoute:
+          type: boolean
+        stale:
+          type: boolean
+        lastPositionAt:
+          format: date-time
+          type: string
+      required:
+        - tripId
+        - busId
+        - busCode
+        - plate
+        - routeId
+        - routeCode
+        - routeName
+        - position
+        - snappedPosition
+        - routeProgress
+        - speedMps
+        - headingDeg
+        - offRoute
+        - stale
+        - lastPositionAt
+    LiveResponse:
+      type: object
+      properties:
+        serverTime:
+          format: date-time
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveBus"
+      required:
+        - serverTime
+        - items
+    PositionDto:
+      type: object
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        clientPointId:
+          type: string
+          format: uuid
+        speedMps:
+          type: number
+          minimum: 0
+          maximum: 40
+        headingDeg:
+          type: number
+          minimum: 0
+          maximum: 360
+        accuracyMeters:
+          type: number
+          minimum: 0
+          maximum: 500
+        recordedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum:
+            - PHONE
+            - GPS_DEVICE
+          default: PHONE
+      required:
+        - lat
+        - lng
+        - recordedAt
+    PositionResponse:
+      type: object
+      properties:
+        accepted:
+          type: boolean
+        duplicate:
+          type: boolean
+        tripId:
+          type: string
+          format: uuid
+        snappedPosition:
+          $ref: "#/components/schemas/LocationDto"
+        routeProgress:
+          type: number
+        offRoute:
+          type: boolean
+        serverReceivedAt:
+          format: date-time
+          type: string
+      required:
+        - accepted
+        - duplicate
+        - tripId
+        - snappedPosition
+        - routeProgress
+        - offRoute
+        - serverReceivedAt
+    PositionBatchDto:
+      type: object
+      properties:
+        positions:
+          minItems: 1
+          maxItems: 200
+          type: array
+          items:
+            $ref: "#/components/schemas/PositionDto"
+      required:
+        - positions
+    PositionBatchError:
+      type: object
+      properties:
+        index:
+          type: number
+        clientPointId:
+          type: string
+          format: uuid
+          nullable: true
+        message:
+          type: string
+      required:
+        - index
+        - clientPointId
+        - message
+    PositionBatchResponse:
+      type: object
+      properties:
+        tripId:
+          type: string
+          format: uuid
+        acceptedCount:
+          type: number
+        duplicateCount:
+          type: number
+        rejectedCount:
+          type: number
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/PositionBatchError"
+      required:
+        - tripId
+        - acceptedCount
+        - duplicateCount
+        - rejectedCount
+        - errors
+    EtaStop:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        location:
+          $ref: "#/components/schemas/LocationDto"
+      required:
+        - id
+        - code
+        - name
+        - location
+    Arrival:
+      type: object
+      properties:
+        tripId:
+          type: string
+          format: uuid
+        busId:
+          type: string
+          format: uuid
+        busCode:
+          type: string
+        routeId:
+          type: string
+          format: uuid
+        routeCode:
+          type: string
+        routeName:
+          type: string
+        distanceMeters:
+          type: number
+        etaSeconds:
+          type: number
+        estimatedArrivalAt:
+          format: date-time
+          type: string
+        calculationMethod:
+          type: string
+          enum:
+            - POSTGIS_EMA
+            - SCHEDULE_FALLBACK
+            - DEGRADED_OFF_ROUTE
+        lastPositionAt:
+          format: date-time
+          type: string
+          nullable: true
+      required:
+        - tripId
+        - busId
+        - busCode
+        - routeId
+        - routeCode
+        - routeName
+        - distanceMeters
+        - etaSeconds
+        - estimatedArrivalAt
+        - calculationMethod
+        - lastPositionAt
+    EtaResponse:
+      type: object
+      properties:
+        serverTime:
+          format: date-time
+          type: string
+        stop:
+          $ref: "#/components/schemas/EtaStop"
+        arrivals:
+          type: array
+          items:
+            $ref: "#/components/schemas/Arrival"
+      required:
+        - serverTime
+        - stop
+        - arrivals

@@ -14,6 +14,8 @@ Todavía no hay versiones publicadas. Lo construido hasta ahora:
 - **Viajes y posiciones en tiempo real:** el perfil Bus inicia y termina viajes (con consentimiento de ubicación) y envía posiciones por HTTP o WebSocket; los usuarios las reciben por ruta, sin datos del conductor.
 - **Llegada estimada** por parada con PostGIS y velocidad suavizada.
 - **Código QR firmado** (Ed25519) con claves públicas para verificar sin conexión y rotación de claves.
+- **Abordajes por QR:** el Bus sincroniza escaneos (en línea o sin conexión) con anti-repetición, un abordaje por estudiante y viaje e idempotencia; el Administrador consulta abordajes y viajes con datos mínimos y auditoría.
+- **Contrato del API completo:** los 46 endpoints de `02_Documentacion/API.md` están implementados.
 - **Privacidad:** exportar y eliminar los datos propios, solicitudes para el Administrador y retención automática.
 - **Seguridad:** revisión completa aplicada (Argon2id, HS256 fijado, caducidad del token en el WebSocket, límites de peticiones, `TRUST_PROXY`, límite de cuerpo, secretos de ejemplo prohibidos en producción y registros sin datos sensibles).
 
@@ -24,5 +26,4 @@ Todavía no hay versiones publicadas. Lo construido hasta ahora:
 - Arquitectura, contrato del API, modelo de datos, modelo de amenazas, requerimientos con trazabilidad, plan de pruebas, manual técnico y borradores legales con sus pendientes (`08_Legal/PENDIENTES_LEGALES.md`).
 
 ### En desarrollo
-- Abordajes por QR y consultas del Administrador de viajes y abordajes.
-- Pruebas unitarias de flota, viajes y llegada estimada, y prueba de carga.
+- Pruebas unitarias de flota, viajes y llegada estimada, y prueba de carga con 500 usuarios.

@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { redactSensitive } from '../logging/redact';
 
 export interface ErrorResponseBody {
   statusCode: number;
@@ -74,8 +75,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     const trace =
-      exception instanceof Error ? exception.stack : String(exception);
-    this.logger.error('Excepción no controlada en petición HTTP', trace);
+      exception instanceof Error
+        ? (exception.stack ?? exception.message)
+        : String(exception);
+    this.logger.error(
+      'Excepción no controlada en petición HTTP',
+      redactSensitive(trace),
+    );
 
     return {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,

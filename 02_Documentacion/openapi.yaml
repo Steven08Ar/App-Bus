@@ -454,6 +454,102 @@ paths:
         revoca"
       tags:
         - Administración · claves QR
+  /api/v1/boardings/batch:
+    post:
+      operationId: BoardingsController_batch
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BoardingBatchDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BoardingBatchResponse"
+        "400":
+          description: Datos de entrada inválidos
+        "401":
+          description: Se requiere una sesión válida
+        "403":
+          description: Rol sin permiso
+        "503":
+          description: Abordajes por QR deshabilitados
+      security:
+        - bearer: []
+      tags:
+        - Abordajes
+  /api/v1/admin/boardings:
+    get:
+      operationId: AdminBoardingsController_list
+      parameters:
+        - name: page
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 2147483647
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
+            type: number
+        - name: routeId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: busId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: from
+          required: false
+          in: query
+          schema:
+            format: date-time
+            type: string
+        - name: to
+          required: false
+          in: query
+          schema:
+            format: date-time
+            type: string
+        - name: tripId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminBoardingsResponse"
+        "400":
+          description: Filtros inválidos
+        "401":
+          description: Se requiere una sesión válida
+        "403":
+          description: Restringido al rol ADMIN
+      security:
+        - bearer: []
+      tags:
+        - Administración de abordajes
   /api/v1/routes:
     get:
       operationId: FleetController_listRoutes
@@ -968,6 +1064,76 @@ paths:
         - bearer: []
       tags:
         - Trips
+  /api/v1/admin/trips:
+    get:
+      operationId: AdminTripsController_list
+      parameters:
+        - name: page
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 2147483647
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
+            type: number
+        - name: routeId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: busId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: from
+          required: false
+          in: query
+          schema:
+            format: date-time
+            type: string
+        - name: to
+          required: false
+          in: query
+          schema:
+            format: date-time
+            type: string
+        - name: status
+          required: false
+          in: query
+          schema:
+            type: string
+            enum:
+              - EN_CURSO
+              - FINALIZADO
+              - CANCELADO
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTripsResponse"
+        "400":
+          description: Filtros inválidos
+        "401":
+          description: Se requiere una sesión válida
+        "403":
+          description: Restringido al rol ADMIN
+      security:
+        - bearer: []
+      tags:
+        - Administración de viajes
   /api/v1/buses/live:
     get:
       operationId: TelemetryController_live
@@ -1582,6 +1748,154 @@ components:
         - activatedAt
         - publicKeyPem
         - publicKeyRawB64Url
+    BoardingEventDto:
+      type: object
+      properties:
+        clientEventId:
+          type: string
+          format: uuid
+        tripId:
+          type: string
+          format: uuid
+        qrToken:
+          type: string
+        scannedAt:
+          type: string
+          format: date-time
+        stopId:
+          type: string
+          format: uuid
+          nullable: true
+        wasOffline:
+          type: boolean
+          default: false
+      required:
+        - clientEventId
+        - tripId
+        - qrToken
+        - scannedAt
+    BoardingBatchDto:
+      type: object
+      properties:
+        items:
+          minItems: 1
+          maxItems: 200
+          type: array
+          items:
+            $ref: "#/components/schemas/BoardingEventDto"
+      required:
+        - items
+    BoardingResult:
+      type: object
+      properties:
+        clientEventId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - ACCEPTED
+            - DUPLICATE_EVENT
+            - REJECTED_EXPIRED
+            - REJECTED_SIGNATURE
+            - REJECTED_REPLAY
+            - REJECTED_INACTIVE_USER
+            - REJECTED_INVALID_TRIP
+            - REJECTED_DUPLICATE_IN_TRIP
+        boardingId:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+      required:
+        - clientEventId
+        - status
+        - boardingId
+        - reason
+    BoardingBatchResponse:
+      type: object
+      properties:
+        processed:
+          type: number
+        accepted:
+          type: number
+        duplicates:
+          type: number
+        rejected:
+          type: number
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/BoardingResult"
+      required:
+        - processed
+        - accepted
+        - duplicates
+        - rejected
+        - results
+    AdminBoardingItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tripId:
+          type: string
+          format: uuid
+        busCode:
+          type: string
+        routeCode:
+          type: string
+        passengerUserId:
+          type: string
+          format: uuid
+          nullable: true
+        operatorUserId:
+          type: string
+          format: uuid
+          nullable: true
+        stopCode:
+          type: string
+          nullable: true
+        wasOffline:
+          type: boolean
+        scannedAt:
+          format: date-time
+          type: string
+        syncedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - tripId
+        - busCode
+        - routeCode
+        - passengerUserId
+        - operatorUserId
+        - stopCode
+        - wasOffline
+        - scannedAt
+        - syncedAt
+    AdminBoardingsResponse:
+      type: object
+      properties:
+        total:
+          type: number
+        page:
+          type: number
+        limit:
+          type: number
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminBoardingItem"
+      required:
+        - total
+        - page
+        - limit
+        - items
     RouteListItem:
       type: object
       properties:
@@ -2169,6 +2483,79 @@ components:
             - FINALIZADO
             - CANCELADO
           default: FINALIZADO
+    AdminTripItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        busId:
+          type: string
+          format: uuid
+        routeId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: *a4
+        startedAt:
+          format: date-time
+          type: string
+        operatorUserId:
+          type: string
+          format: uuid
+          nullable: true
+        endedAt:
+          format: date-time
+          type: string
+          nullable: true
+        busCode:
+          type: string
+        plate:
+          type: string
+        routeCode:
+          type: string
+        routeName:
+          type: string
+        lastRouteFraction:
+          type: number
+          nullable: true
+        lastPositionAt:
+          format: date-time
+          type: string
+          nullable: true
+      required:
+        - id
+        - busId
+        - routeId
+        - status
+        - startedAt
+        - operatorUserId
+        - endedAt
+        - busCode
+        - plate
+        - routeCode
+        - routeName
+        - lastRouteFraction
+        - lastPositionAt
+    AdminTripsResponse:
+      type: object
+      properties:
+        total:
+          type: number
+        page:
+          type: number
+        limit:
+          type: number
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminTripItem"
+      required:
+        - total
+        - page
+        - limit
+        - items
     LiveBus:
       type: object
       properties:

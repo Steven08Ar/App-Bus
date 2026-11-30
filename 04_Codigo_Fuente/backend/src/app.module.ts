@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './db/database.module';
+import { FleetModule } from './fleet/fleet.module';
 import { HealthModule } from './health/health.module';
 import { WsModule } from './ws/ws.module';
 
@@ -32,6 +33,7 @@ import { WsModule } from './ws/ws.module';
     WsModule,
     AuthModule,
     HealthModule,
+    FleetModule,
   ],
   providers: [
     {

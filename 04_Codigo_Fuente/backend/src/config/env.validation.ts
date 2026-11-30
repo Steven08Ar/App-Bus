@@ -262,6 +262,25 @@ export class EnvironmentVariables {
   @Min(1)
   @Max(3650)
   RETENTION_AUDIT_LOGS_DAYS = 90;
+
+  /** Conservación de la evidencia de solicitudes de privacidad (pendiente de revisión legal). */
+  @Transform(toOptionalInt(365))
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  RETENTION_PRIVACY_REQUESTS_DAYS = 365;
+
+  /** Tarea diaria que purga lo vencido según los RETENTION_*_DAYS. */
+  @Transform(toOptionalBoolean(true))
+  @IsBoolean()
+  RETENTION_JOB_ENABLED = true;
+
+  /** Cada cuántos minutos se ejecuta la tarea de retención (por defecto, una vez al día). */
+  @Transform(toOptionalInt(1440))
+  @IsInt()
+  @Min(5)
+  @Max(10080)
+  RETENTION_JOB_INTERVAL_MINUTES = 1440;
 }
 
 export function validateEnv(

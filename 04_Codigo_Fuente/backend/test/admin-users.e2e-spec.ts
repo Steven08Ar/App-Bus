@@ -1,17 +1,19 @@
 import { Server } from 'node:http';
 import { AddressInfo } from 'node:net';
-import { INestApplication } from '@nestjs/common';
+import { ConflictException, INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { Pool } from 'pg';
 import WebSocket from 'ws';
 import { AppModule } from '../src/app.module';
+import { AdminUsersService } from '../src/admin-users/admin-users.service';
 import { configureApp } from '../src/app.setup';
 import { hashPassword } from '../src/auth/password.util';
 import type { DrizzleDb } from '../src/db/database.module';
-import { DRIZZLE_DB } from '../src/db/database.tokens';
+import { DRIZZLE_DB, PG_POOL } from '../src/db/database.tokens';
 import { refreshTokens, securityAuditLogs, users } from '../src/db/schema';
 
 describe('Admin Users (e2e)', () => {
@@ -385,6 +387,87 @@ describe('Admin Users (e2e)', () => {
       const event = roleAudit.find((a) => a.eventType === 'ROLE_CHANGED');
       expect(event).toBeDefined();
       expect(event?.outcome).toBe('SUCCESS');
+    });
+  });
+
+  describe('Integridad y privacidad', () => {
+    it('la auditoría de altas no guarda el correo de la cuenta creada', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/admin/users')
+        .set('Authorization', `Bearer ${adminUser.token}`)
+        .send({
+          name: 'Cuenta Auditada',
+          email: 'cuenta.auditada@ejemplo.invalid',
+          password: 'ClaveSegura2026!',
+          role: 'USUARIO',
+        })
+        .expect(201);
+      const created = res.body as { id: string };
+
+      const [row] = await db
+        .select()
+        .from(securityAuditLogs)
+        .where(eq(securityAuditLogs.targetId, created.id));
+      expect(row?.targetType).toBe('user');
+      expect(JSON.stringify(row?.metadataJson)).not.toContain('@');
+    });
+
+    it('dos degradaciones simultáneas de administradores no dejan el sistema sin ninguno', async () => {
+      const service = app.get(AdminUsersService);
+      const pool = app.get<Pool>(PG_POOL);
+      const [segundo] = await db
+        .insert(users)
+        .values({
+          name: 'Admin Secundario',
+          email: 'admin.secundario@ejemplo.invalid',
+          passwordHash: await hashPassword(passwordPlain),
+          role: 'ADMIN',
+          isActive: true,
+        })
+        .returning();
+
+      // Una transacción concurrente degrada al segundo administrador y queda
+      // abierta (sin confirmar) mientras el servicio degrada al primero.
+      const concurrente = await pool.connect();
+      try {
+        await concurrente.query('BEGIN');
+        await concurrente.query(
+          "UPDATE users SET role = 'USUARIO' WHERE id = $1",
+          [segundo.id],
+        );
+
+        const degradacion = service
+          .updateUser(
+            adminUser.id,
+            { role: 'USUARIO' },
+            {
+              userId: segundo.id,
+              role: 'ADMIN',
+              email: 'actor@ejemplo.invalid',
+              name: 'Actor',
+            },
+          )
+          .then(
+            () => 'ok' as const,
+            (error: unknown) => error,
+          );
+
+        // Da tiempo a que el servicio llegue a su consulta de administradores.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await concurrente.query('COMMIT');
+
+        // Con el bloqueo, el servicio esperó a la otra transacción, vio que ya
+        // solo quedaba un administrador y rechazó la degradación.
+        expect(await degradacion).toBeInstanceOf(ConflictException);
+      } finally {
+        concurrente.release();
+      }
+
+      const activos = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.role, 'ADMIN'), eq(users.isActive, true)));
+      expect(activos.map((a) => a.id)).toEqual([adminUser.id]);
     });
   });
 });

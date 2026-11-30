@@ -216,7 +216,9 @@ describe('AdminUsersService', () => {
           })
           .mockReturnValueOnce({
             from: jest.fn().mockReturnValue({
-              where: jest.fn().mockResolvedValue([{ count: 1 }]),
+              where: jest.fn().mockReturnValue({
+                for: jest.fn().mockResolvedValue([{ id: 'admin-1' }]),
+              }),
             }),
           }),
       };
@@ -261,7 +263,9 @@ describe('AdminUsersService', () => {
           })
           .mockReturnValueOnce({
             from: jest.fn().mockReturnValue({
-              where: jest.fn().mockResolvedValue([{ count: 1 }]),
+              where: jest.fn().mockReturnValue({
+                for: jest.fn().mockResolvedValue([{ id: 'admin-1' }]),
+              }),
             }),
           }),
       };

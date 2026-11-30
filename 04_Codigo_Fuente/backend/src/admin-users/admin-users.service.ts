@@ -20,6 +20,21 @@ import {
   UpdateUserDto,
 } from './dto/admin-users.dto';
 
+function isUniqueViolation(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  if ((error as { code?: unknown }).code === '23505') {
+    return true;
+  }
+  const cause = (error as { cause?: unknown }).cause;
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    (cause as { code?: unknown }).code === '23505'
+  );
+}
+
 @Injectable()
 export class AdminUsersService {
   constructor(
@@ -103,37 +118,47 @@ export class AdminUsersService {
     const passwordHash = await hashPassword(dto.password);
     const isActive = dto.isActive !== undefined ? dto.isActive : true;
 
-    const [newUser] = await this.db
-      .insert(users)
-      .values({
-        name: dto.name.trim(),
-        email: normalizedEmail,
-        passwordHash,
-        role: dto.role,
-        isActive,
-      })
-      .returning({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-        role: users.role,
-        isActive: users.isActive,
-        createdAt: users.createdAt,
-        updatedAt: users.updatedAt,
-      });
+    let newUser: AdminUserItemDto;
+    try {
+      [newUser] = await this.db
+        .insert(users)
+        .values({
+          name: dto.name.trim(),
+          email: normalizedEmail,
+          passwordHash,
+          role: dto.role,
+          isActive,
+        })
+        .returning({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          role: users.role,
+          isActive: users.isActive,
+          createdAt: users.createdAt,
+          updatedAt: users.updatedAt,
+        });
+    } catch (error) {
+      // Dos altas simultáneas con el mismo correo: la segunda choca con el índice único.
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('El correo electrónico ya está registrado');
+      }
+      throw error;
+    }
 
+    // Sin el correo en los metadatos: la auditoría no debe conservar datos
+    // personales que sobrevivirían a una solicitud de supresión.
     await this.auditService.record({
       actorUserId: actor.userId,
       actorRole: actor.role,
       eventType: 'USER_CREATED',
-      targetType: 'USER',
+      targetType: 'user',
       targetId: newUser.id,
       outcome: 'SUCCESS',
       ip,
       metadata: {
         createdRole: dto.role,
         createdIsActive: isActive,
-        email: normalizedEmail,
       },
     });
 
@@ -208,16 +233,16 @@ export class AdminUsersService {
         existingUser.isActive === true;
 
       if (isDemotingAdmin || isDeactivatingAdmin) {
-        // Contar administradores activos dentro de la transacción con for update o bloqueo
-        const [activeAdminCountResult] = await tx
-          .select({
-            count: sql<number>`count(*)::int`,
-          })
+        // Se bloquean TODAS las filas de administradores activos (no solo la
+        // propia): dos peticiones simultáneas que degraden a administradores
+        // distintos no pueden dejar el sistema sin ninguno.
+        const activeAdmins = await tx
+          .select({ id: users.id })
           .from(users)
-          .where(and(eq(users.role, 'ADMIN'), eq(users.isActive, true)));
+          .where(and(eq(users.role, 'ADMIN'), eq(users.isActive, true)))
+          .for('update');
 
-        const activeAdminCount = activeAdminCountResult?.count ?? 0;
-        if (activeAdminCount <= 1) {
+        if (activeAdmins.length <= 1) {
           throw new ConflictException(
             'No se puede desactivar o degradar al último administrador activo del sistema',
           );
@@ -300,7 +325,7 @@ export class AdminUsersService {
         actorUserId: actor.userId,
         actorRole: actor.role,
         eventType: 'ROLE_CHANGED',
-        targetType: 'USER',
+        targetType: 'user',
         targetId: userId,
         outcome: 'SUCCESS',
         ip,
@@ -316,7 +341,7 @@ export class AdminUsersService {
         actorUserId: actor.userId,
         actorRole: actor.role,
         eventType: 'USER_STATUS_CHANGED',
-        targetType: 'USER',
+        targetType: 'user',
         targetId: userId,
         outcome: 'SUCCESS',
         ip,
@@ -332,7 +357,7 @@ export class AdminUsersService {
         actorUserId: actor.userId,
         actorRole: actor.role,
         eventType: 'PASSWORD_RESET_BY_ADMIN',
-        targetType: 'USER',
+        targetType: 'user',
         targetId: userId,
         outcome: 'SUCCESS',
         ip,

@@ -50,6 +50,11 @@ describe('Adaptadores de transporte', () => {
         const headers = init?.headers as Record<string, string> | undefined;
         llamadas.push({ url, method, body, auth: headers?.Authorization });
 
+        if (url.endsWith('/api/v1/me/consents')) {
+          return new Response(JSON.stringify({ consentType: 'BUS_LOCATION' }), {
+            status: 201,
+          });
+        }
         if (url.endsWith('/api/v1/trips/start')) {
           return new Response(
             JSON.stringify({
@@ -82,7 +87,14 @@ describe('Adaptadores de transporte', () => {
     await adaptador.enviarPosicion(eventoEjemplo);
     await adaptador.desconectar();
 
-    expect(llamadas).toHaveLength(3);
+    expect(llamadas).toHaveLength(4);
+    // Antes del primer viaje la cuenta acepta el consentimiento de ubicación.
+    expect(llamadas[0]).toMatchObject({
+      url: 'http://localhost:3000/api/v1/me/consents',
+      method: 'POST',
+      body: { consentType: 'BUS_LOCATION', version: '0.1.0-borrador' },
+    });
+    llamadas.shift();
     expect(llamadas[0]).toMatchObject({
       url: 'http://localhost:3000/api/v1/trips/start',
       method: 'POST',

@@ -8,9 +8,13 @@ import { AuthModule } from './auth/auth.module';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './db/database.module';
+import { FleetModule } from './fleet/fleet.module';
+import { EtaModule } from './eta/eta.module';
+import { TelemetryModule } from './telemetry/telemetry.module';
 import { HealthModule } from './health/health.module';
 import { QrModule } from './qr/qr.module';
 import { WsModule } from './ws/ws.module';
+import { TripsModule } from './trips/trips.module';
 
 @Module({
   imports: [
@@ -36,6 +40,10 @@ import { WsModule } from './ws/ws.module';
     AdminUsersModule,
     HealthModule,
     QrModule,
+    FleetModule,
+    TripsModule,
+    TelemetryModule,
+    EtaModule,
   ],
   providers: [
     {

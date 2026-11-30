@@ -5,10 +5,12 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
   MinLength,
   validateSync,
@@ -40,6 +42,40 @@ function toOptionalBoolean(defaultValue: boolean) {
 }
 
 export class EnvironmentVariables {
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  BUS_LOCATION_CONSENT_VERSION?: string;
+
+  @Transform(toOptionalInt(120))
+  @IsInt()
+  @Min(1)
+  TELEMETRY_STALE_SECONDS = 120;
+
+  @Transform(toOptionalInt(6.85))
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  GEO_MIN_LAT = 6.85;
+
+  @Transform(toOptionalInt(7.35))
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  GEO_MAX_LAT = 7.35;
+
+  @Transform(toOptionalInt(-73.35))
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  GEO_MIN_LNG = -73.35;
+
+  @Transform(toOptionalInt(-72.95))
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  GEO_MAX_LNG = -72.95;
+
   @IsIn(NODE_ENVS)
   NODE_ENV: NodeEnv = 'development';
 
@@ -238,6 +274,14 @@ export function validateEnv(
   const errors = validateSync(validated, {
     skipMissingProperties: false,
   });
+  if (
+    validated.GEO_MIN_LAT >= validated.GEO_MAX_LAT ||
+    validated.GEO_MIN_LNG >= validated.GEO_MAX_LNG
+  ) {
+    throw new Error(
+      'La envolvente operativa debe tener mínimos menores que sus máximos',
+    );
+  }
 
   const details = errors.map((err) => {
     const constraints = err.constraints

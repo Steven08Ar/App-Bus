@@ -161,6 +161,8 @@ export class ServidorWsFalso {
   private readonly accessTokensActivos = new Map<string, number>();
   private readonly refreshTokensValidos = new Set<string>();
   private readonly viajes = new Map<string, RegistroViajeFalso>();
+  /** Cuántas veces se aceptó un consentimiento (para comprobarlo en pruebas). */
+  public consentimientosAceptados = 0;
   private readonly viajesInternosPorBus = new Map<string, string>();
   private readonly estadosWs = new Map<WebSocket, EstadoClienteWs>();
   public readonly paradasAdmin = new Map<string, ParadaAdminFalsa>();
@@ -420,6 +422,27 @@ export class ServidorWsFalso {
         statusCode: 401,
         error: 'Unauthorized',
         message: 'Token ausente o expirado',
+      });
+      return;
+    }
+
+    if (metodo === 'POST' && urlSinQuery === '/api/v1/me/consents') {
+      const cuerpo = await leerCuerpoJson(req);
+      if (cuerpo.consentType !== 'BUS_LOCATION' && cuerpo.consentType !== 'PRIVACY_POLICY') {
+        responderJson(res, 400, {
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'consentType inválido',
+        });
+        return;
+      }
+      this.consentimientosAceptados += 1;
+      responderJson(res, 201, {
+        id: randomUUID(),
+        consentType: cuerpo.consentType,
+        version: typeof cuerpo.version === 'string' ? cuerpo.version : '',
+        acceptedAt: new Date().toISOString(),
+        revokedAt: null,
       });
       return;
     }

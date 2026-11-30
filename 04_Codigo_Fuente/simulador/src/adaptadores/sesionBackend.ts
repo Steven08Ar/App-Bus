@@ -31,7 +31,17 @@ export interface OpcionesClienteSesionBackend {
   fetchImpl?: typeof fetch;
   alRefrescarToken?: (nuevoAccessToken: string) => Promise<void> | void;
   ahoraMs?: () => number;
+  /**
+   * Versión del consentimiento BUS_LOCATION que la cuenta ficticia acepta antes
+   * de iniciar su primer viaje (el backend exige que esté vigente). Debe
+   * coincidir con BUS_LOCATION_CONSENT_VERSION del backend o, si está vacía,
+   * con PRIVACY_POLICY_VERSION. La app real del Bus la acepta tras mostrar la
+   * autorización al conductor; el simulador lo hace por sus cuentas inventadas.
+   */
+  versionConsentimientoUbicacion?: string;
 }
+
+export const VERSION_CONSENTIMIENTO_POR_DEFECTO = '0.1.0-borrador';
 
 interface RespuestaAuth {
   accessToken: string;
@@ -99,8 +109,14 @@ export class ClienteSesionBackend {
   private promesaRefresco: Promise<string> | null = null;
   private readonly viajesPorBus = new Map<string, string>();
   private readonly viajesIniciados = new Set<string>();
+  private readonly versionConsentimiento: string;
+  private consentimientoAceptado: Promise<void> | null = null;
 
   constructor(opciones: OpcionesClienteSesionBackend) {
+    this.versionConsentimiento =
+      opciones.versionConsentimientoUbicacion?.trim() ||
+      process.env.SIMULADOR_VERSION_CONSENTIMIENTO?.trim() ||
+      VERSION_CONSENTIMIENTO_POR_DEFECTO;
     this.urlBase = opciones.urlBase.replace(/\/+$/, '');
     this.email = opciones.email?.trim() || undefined;
     this.password = opciones.password || undefined;
@@ -276,6 +292,29 @@ export class ClienteSesionBackend {
     return respuesta;
   }
 
+  /**
+   * Acepta una sola vez por sesión el consentimiento BUS_LOCATION
+   * (POST /api/v1/me/consents), requisito del backend para iniciar viajes.
+   */
+  public async asegurarConsentimientoUbicacion(): Promise<void> {
+    this.consentimientoAceptado ??= (async () => {
+      const respuesta = await this.solicitudAutenticada('/api/v1/me/consents', {
+        method: 'POST',
+        body: { consentType: 'BUS_LOCATION', version: this.versionConsentimiento },
+      });
+      if (!respuesta.ok) {
+        const detalle = await respuesta.text().catch(() => '');
+        throw new Error(
+          `Error HTTP ${respuesta.status} al aceptar el consentimiento BUS_LOCATION${detalle ? `: ${detalle}` : ''}`,
+        );
+      }
+    })().catch((error: unknown) => {
+      this.consentimientoAceptado = null;
+      throw error;
+    });
+    return this.consentimientoAceptado;
+  }
+
   public async obtenerOIniciarViaje(busId: string, routeId: string): Promise<string> {
     if (this.tripIdFijo) {
       return this.tripIdFijo;
@@ -285,6 +324,8 @@ export class ClienteSesionBackend {
     if (existente) {
       return existente;
     }
+
+    await this.asegurarConsentimientoUbicacion();
 
     const respuesta = await this.solicitudAutenticada('/api/v1/trips/start', {
       method: 'POST',

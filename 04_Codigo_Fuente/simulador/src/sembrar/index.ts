@@ -69,6 +69,7 @@ async function main(): Promise<void> {
     tamanoLote: config.tamanoLote,
     precisionMetros: config.precisionMetros,
     velocidadGlobalKmh: config.velocidadGlobalKmh,
+    claveBusExistente: config.claveBusExistente,
     registrarControlador: (simulador) => {
       const detener = (): void => {
         simulador.detener();

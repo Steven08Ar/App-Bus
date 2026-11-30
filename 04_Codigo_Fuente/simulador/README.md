@@ -202,6 +202,11 @@ npm run sembrar -- \
 
 - **Idempotencia:** puedes ejecutar `npm run sembrar` varias veces; consulta las páginas existentes en `/admin/stops`, `/admin/routes`, `/admin/users` y `/admin/buses` y solo crea los elementos faltantes, actualizando la secuencia de paradas con `PUT /api/v1/admin/routes/:routeId/stops`.
 - **Seguridad de contraseñas:** al crear una cuenta `BUS`, genera una contraseña aleatoria que se imprime **una sola vez en consola** y nunca se guarda en disco ni en git. Si la cuenta ya existía de una corrida anterior, no se regenera ni se muestra su clave previa.
+- **Simular con cuentas que ya existían:** restablece su contraseña como administrador
+  (`PATCH /api/v1/admin/users/:userId` con `newPassword`) y pásala con `--clave-bus "<clave>"`
+  (o `SEMBRAR_CLAVE_BUS`). Sin esa opción, `--simular` solo usa las cuentas creadas en la misma ejecución.
+- **Consentimiento:** antes de su primer viaje, cada cuenta `BUS` ficticia acepta `BUS_LOCATION`
+  (versión `SIMULADOR_VERSION_CONSENTIMIENTO`, por defecto `0.1.0-borrador`), como exige el backend.
 
 ### Parámetros CLI de `sembrar` y variables de entorno
 

@@ -14,6 +14,7 @@ export interface ConfigSembrar {
   tamanoLote: number;
   precisionMetros: number;
   velocidadGlobalKmh: number | null;
+  claveBusExistente?: string;
 }
 
 function derivarWsUrl(urlBase: string): string {
@@ -121,6 +122,8 @@ export function cargarConfiguracionSembrar(
     precisionMetros:
       leerNumeroOpcional(cli.precision ?? process.env.SIMULADOR_PRECISION_METROS, 'precision') ??
       10,
+    claveBusExistente:
+      (cli['clave-bus'] ?? process.env.SEMBRAR_CLAVE_BUS ?? '').trim() || undefined,
     velocidadGlobalKmh: leerNumeroOpcional(
       cli.velocidad ?? process.env.SIMULADOR_VELOCIDAD_KMH,
       'velocidad',

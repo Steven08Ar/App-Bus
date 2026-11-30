@@ -88,6 +88,12 @@ export interface OpcionesSimulacionPostSiembra {
   tamanoLote?: number;
   precisionMetros?: number;
   velocidadGlobalKmh?: number | null;
+  /**
+   * Clave de las cuentas BUS que ya existían (creadas en una siembra anterior o
+   * restablecidas por un administrador). Sin ella, solo se simulan las cuentas
+   * creadas en esta misma ejecución.
+   */
+  claveBusExistente?: string;
   fetchImpl?: typeof fetch;
   alOcurrirErrorEnvio?: (error: unknown, evento: EventoPosicion) => void;
   registrarControlador?: (simulador: SimuladorBuses) => void;
@@ -477,9 +483,12 @@ export async function ejecutarSimulacionPostSiembra(
   opciones: OpcionesSimulacionPostSiembra,
 ): Promise<number> {
   const credencialesPorBus = new Map<string, CredencialBusGenerada>();
+  const clavePorBus = new Map<string, string>();
   for (const cred of resultado.credencialesBus) {
-    if (cred.passwordGenerada) {
+    const clave = cred.passwordGenerada ?? opciones.claveBusExistente;
+    if (clave) {
       credencialesPorBus.set(cred.busIdBackend, cred);
+      clavePorBus.set(cred.busIdBackend, clave);
     }
   }
 
@@ -489,7 +498,7 @@ export async function ejecutarSimulacionPostSiembra(
 
   if (busesSimulables.length === 0) {
     throw new Error(
-      'No hay cuentas BUS recién creadas con contraseña disponible en memoria para iniciar --simular. (Las contraseñas generadas en corridas previas no se almacenan en disco).',
+      'No hay cuentas BUS con contraseña disponible para --simular. Las contraseñas generadas en corridas previas no se guardan: restablécelas como administrador y pásalas con --clave-bus.',
     );
   }
 
@@ -499,7 +508,7 @@ export async function ejecutarSimulacionPostSiembra(
     const sesion = new ClienteSesionBackend({
       urlBase: opciones.urlBase,
       email: cred.email,
-      password: cred.passwordGenerada!,
+      password: clavePorBus.get(bus.id)!,
       fetchImpl: opciones.fetchImpl,
     });
 

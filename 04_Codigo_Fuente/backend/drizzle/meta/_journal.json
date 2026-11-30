@@ -43,6 +43,13 @@
       "when": 1796071192523,
       "tag": "0005_flota_viajes_telemetria",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796076197661,
+      "tag": "0006_abordajes_qr",
+      "breakpoints": true
     }
   ]
 }

@@ -46,8 +46,8 @@ export async function seedAdminFromEnv(
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
     throw new Error('SEED_ADMIN_EMAIL no tiene un formato de correo válido.');
   }
-  if (rawPassword.length < 8) {
-    throw new Error('SEED_ADMIN_PASSWORD debe tener al menos 8 caracteres.');
+  if (rawPassword.length < 12) {
+    throw new Error('SEED_ADMIN_PASSWORD debe tener al menos 12 caracteres.');
   }
   if (rawName.length < 2) {
     throw new Error('SEED_ADMIN_NAME debe tener al menos 2 caracteres.');

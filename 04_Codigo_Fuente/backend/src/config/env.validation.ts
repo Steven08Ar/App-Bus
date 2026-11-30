@@ -122,7 +122,7 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
-  @MinLength(8)
+  @MinLength(12)
   SEED_ADMIN_PASSWORD?: string;
 
   @IsOptional()
@@ -136,7 +136,7 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
-  @MinLength(8)
+  @MinLength(12)
   ADMIN_PASSWORD?: string;
 
   @IsOptional()

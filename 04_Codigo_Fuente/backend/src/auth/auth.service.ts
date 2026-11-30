@@ -24,8 +24,10 @@ import {
   RegisterDto,
   UpdateMeDto,
 } from './dto/auth.dto';
+import { JWT_ALGORITHM } from './access-token.service';
 import {
   generateOpaqueToken,
+  getDummyPasswordHash,
   hashOpaqueToken,
   hashPassword,
   verifyPassword,
@@ -47,6 +49,7 @@ export interface RefreshSessionResult {
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 class ConcurrentTokenReuseError extends Error {}
+class InactiveUserError extends Error {}
 
 @Injectable()
 export class AuthService {
@@ -147,6 +150,8 @@ export class AuthService {
       .limit(1);
 
     if (!user) {
+      // Mismo coste que con un correo existente: evita enumerar cuentas por tiempo.
+      await verifyPassword(await getDummyPasswordHash(), dto.password);
       await this.auditService.record({
         eventType: 'LOGIN_FAILED',
         targetType: 'user',
@@ -219,21 +224,30 @@ export class AuthService {
       throw new UnauthorizedException('Token de refresco expirado');
     }
 
-    if (!found.user.isActive) {
-      await this.revokeAllUserTokens(found.user.id, now);
-      this.wsSessionRegistry.disconnectUser(
-        found.user.id,
-        'La cuenta de usuario está inactiva',
-      );
-      throw new ForbiddenException('La cuenta de usuario está inactiva');
-    }
-
     const nextRefreshToken = generateOpaqueToken();
     const nextTokenHash = hashOpaqueToken(nextRefreshToken);
     const nextExpiresAt = this.computeRefreshExpiration(now);
 
+    let currentUser: UserRecord;
     try {
-      await this.db.transaction(async (tx) => {
+      currentUser = await this.db.transaction(async (tx) => {
+        // Se relee el usuario DENTRO de la transacción y con bloqueo compartido:
+        // si un administrador lo desactiva o le cambia el rol a la vez, el nuevo
+        // token se emite con el estado vigente o no se emite.
+        const [lockedUser] = await tx
+          .select()
+          .from(users)
+          .where(eq(users.id, found.user.id))
+          .limit(1)
+          .for('share');
+
+        if (!lockedUser) {
+          throw new UnauthorizedException('Usuario no autorizado');
+        }
+        if (!lockedUser.isActive) {
+          throw new InactiveUserError();
+        }
+
         const [insertedNew] = await tx
           .insert(refreshTokens)
           .values({
@@ -264,6 +278,8 @@ export class AuthService {
         if (!revokedOld) {
           throw new ConcurrentTokenReuseError();
         }
+
+        return lockedUser;
       });
     } catch (error) {
       if (error instanceof ConcurrentTokenReuseError) {
@@ -274,10 +290,18 @@ export class AuthService {
           clientIp,
         );
       }
+      if (error instanceof InactiveUserError) {
+        await this.revokeAllUserTokens(found.user.id, now);
+        this.wsSessionRegistry.disconnectUser(
+          found.user.id,
+          'La cuenta de usuario está inactiva',
+        );
+        throw new ForbiddenException('La cuenta de usuario está inactiva');
+      }
       throw error;
     }
 
-    const { accessToken, expiresIn } = await this.signAccessToken(found.user);
+    const { accessToken, expiresIn } = await this.signAccessToken(currentUser);
 
     return {
       accessToken,
@@ -534,6 +558,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAsync(payload, {
       secret,
       expiresIn,
+      algorithm: JWT_ALGORITHM,
     });
 
     return { accessToken, expiresIn };

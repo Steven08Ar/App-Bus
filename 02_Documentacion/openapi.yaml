@@ -454,6 +454,104 @@ paths:
         revoca"
       tags:
         - Administración · claves QR
+  /api/v1/me/privacy/export:
+    get:
+      operationId: MePrivacyController_export
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyExportResponseDto"
+        "401":
+          description: No autorizado
+        "403":
+          description: Cuenta inactiva
+        "429":
+          description: Demasiadas exportaciones
+      security:
+        - bearer: []
+      summary: Descarga todos los datos personales del titular en formato JSON
+      tags:
+        - Privacidad
+  /api/v1/me/privacy/delete:
+    post:
+      operationId: MePrivacyController_delete
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteMyDataDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyDeleteResponseDto"
+        "400":
+          description: Motivo de más de 300 caracteres
+        "401":
+          description: Contraseña incorrecta
+        "409":
+          description: Último administrador activo o viaje en curso
+      security:
+        - bearer: []
+      summary: "Elimina la cuenta: la anonimiza y desvincula todos sus datos históricos"
+      tags:
+        - Privacidad
+  /api/v1/admin/privacy-requests:
+    get:
+      operationId: AdminPrivacyController_list
+      parameters:
+        - name: page
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
+            type: number
+        - name: requestType
+          required: false
+          in: query
+          schema:
+            type: string
+            enum:
+              - EXPORT
+              - DELETE
+        - name: status
+          required: false
+          in: query
+          schema:
+            type: string
+            enum:
+              - PENDIENTE
+              - COMPLETADA
+              - RECHAZADA
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyRequestsListResponseDto"
+      security:
+        - bearer: []
+      summary: Lista las solicitudes de privacidad (sin correos ni motivos)
+      tags:
+        - Administración · privacidad
   /api/v1/routes:
     get:
       operationId: FleetController_listRoutes
@@ -1582,6 +1680,133 @@ components:
         - activatedAt
         - publicKeyPem
         - publicKeyRawB64Url
+    PrivacyExportResponseDto:
+      type: object
+      properties:
+        exportedAt:
+          type: string
+          format: date-time
+        account:
+          type: object
+          description: Datos de la cuenta
+        consents:
+          type: array
+          items:
+            type: object
+        activeSessionsCount:
+          type: number
+        privacyRequests:
+          type: array
+          items:
+            type: object
+        assignedBuses:
+          description: Buses asignados (perfil Bus)
+          type: array
+          items:
+            type: object
+        operatedTrips:
+          description: Viajes operados (perfil Bus), sin datos de pasajeros
+          type: array
+          items:
+            type: object
+        boardings:
+          description: Abordajes propios (perfil Usuario), sin datos del conductor
+          type: array
+          items:
+            type: object
+      required:
+        - exportedAt
+        - account
+        - consents
+        - activeSessionsCount
+        - privacyRequests
+    DeleteMyDataDto:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+          description: Contraseña actual, para confirmar que es el titular
+        reason:
+          type: string
+          maxLength: 300
+          description: "Motivo opcional. No se conserva: se descarta al completar la
+            solicitud. No incluyas datos sensibles."
+      required:
+        - currentPassword
+    PrivacyDeleteResponseDto:
+      type: object
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          example: COMPLETADA
+        completedAt:
+          type: string
+          format: date-time
+      required:
+        - requestId
+        - status
+        - completedAt
+    PrivacyRequestItemDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+          nullable: true
+        subjectRefHash:
+          type: string
+          description: HMAC del correo del titular
+        requestType:
+          type: string
+          enum:
+            - EXPORT
+            - DELETE
+        status:
+          type: string
+          enum:
+            - PENDIENTE
+            - COMPLETADA
+            - RECHAZADA
+        requestedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+      required:
+        - id
+        - subjectRefHash
+        - requestType
+        - status
+        - requestedAt
+    PrivacyRequestsListResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrivacyRequestItemDto"
+        total:
+          type: number
+        page:
+          type: number
+        limit:
+          type: number
+      required:
+        - items
+        - total
+        - page
+        - limit
     RouteListItem:
       type: object
       properties:

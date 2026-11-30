@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   process.env.RETENTION_JOB_ENABLED = 'false';
 
   const app = await NestFactory.createApplicationContext(AppModule, {
-    logger: ['error', 'warn', 'log'],
+    logger: ['error', 'warn'],
   });
   try {
     const result = await app.get(RetentionService).runOnce();

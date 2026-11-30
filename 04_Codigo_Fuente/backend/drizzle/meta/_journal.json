@@ -29,6 +29,13 @@
       "when": 1795651793994,
       "tag": "0003_remove_legacy_user_active",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796070056551,
+      "tag": "0004_flota_viajes_telemetria",
+      "breakpoints": true
     }
   ]
 }

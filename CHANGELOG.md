@@ -2,5 +2,27 @@
 
 Formato: una sección por versión, con lo nuevo, lo corregido y lo cambiado.
 
-## Sin versiones publicadas
-Proyecto en fase de definición.
+## Sin publicar
+
+Todavía no hay versiones publicadas. Lo construido hasta ahora:
+
+### Backend (`04_Codigo_Fuente/backend`)
+- **Base:** NestJS 12 con PostgreSQL + PostGIS y Drizzle ORM, salud del servicio, documentación OpenAPI y WebSocket estándar en `/ws`.
+- **Cuentas y perfiles:** registro con aceptación de la política de privacidad, inicio y cierre de sesión, refresco rotativo con detección de reutilización y perfiles Usuario, Administrador y Bus.
+- **Administración de usuarios y roles**, con protección del último administrador.
+- **Flota, rutas y paradas:** buses, trazados con PostGIS, paradas y su secuencia; consulta para los usuarios.
+- **Viajes y posiciones en tiempo real:** el perfil Bus inicia y termina viajes (con consentimiento de ubicación) y envía posiciones por HTTP o WebSocket; los usuarios las reciben por ruta, sin datos del conductor.
+- **Llegada estimada** por parada con PostGIS y velocidad suavizada.
+- **Código QR firmado** (Ed25519) con claves públicas para verificar sin conexión y rotación de claves.
+- **Privacidad:** exportar y eliminar los datos propios, solicitudes para el Administrador y retención automática.
+- **Seguridad:** revisión completa aplicada (Argon2id, HS256 fijado, caducidad del token en el WebSocket, límites de peticiones, `TRUST_PROXY`, límite de cuerpo, secretos de ejemplo prohibidos en producción y registros sin datos sensibles).
+
+### Simulador (`04_Codigo_Fuente/simulador`)
+- Datos inventados del área metropolitana, simulador por consola, HTTP y WebSocket, cliente de carga y carga de datos por el API.
+
+### Documentación
+- Arquitectura, contrato del API, modelo de datos, modelo de amenazas, requerimientos con trazabilidad, plan de pruebas, manual técnico y borradores legales con sus pendientes (`08_Legal/PENDIENTES_LEGALES.md`).
+
+### En desarrollo
+- Abordajes por QR y consultas del Administrador de viajes y abordajes.
+- Pruebas unitarias de flota, viajes y llegada estimada, y prueba de carga.

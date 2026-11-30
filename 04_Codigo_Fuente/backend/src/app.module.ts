@@ -13,6 +13,7 @@ import { EtaModule } from './eta/eta.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { HealthModule } from './health/health.module';
 import { PrivacyRegistryModule } from './privacy-registry/privacy-registry.module';
+import { PrivacyModule } from './privacy/privacy.module';
 import { QrModule } from './qr/qr.module';
 import { WsModule } from './ws/ws.module';
 import { TripsModule } from './trips/trips.module';
@@ -42,6 +43,7 @@ import { TripsModule } from './trips/trips.module';
     AdminUsersModule,
     HealthModule,
     QrModule,
+    PrivacyModule,
     FleetModule,
     TripsModule,
     TelemetryModule,

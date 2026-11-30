@@ -18,6 +18,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "nest build && node dist/cli/migrate.js",
     "db:seed": "nest build && node dist/cli/seed.js",
+    "retention:run": "nest build && node dist/cli/retention.js",
     "openapi": "nest build && node dist/cli/openapi.js",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",

@@ -254,21 +254,7 @@ export class QrVerifier {
       return this.reject('KEY_NO_LONGER_VALID');
     }
 
-    const signature = Buffer.from(signatureB64, 'base64url');
-    let signatureOk = false;
-    try {
-      signatureOk =
-        signature.length === 64 &&
-        crypto.verify(
-          null,
-          Buffer.from(`${QR_TOKEN_PREFIX}.${payloadB64}`, 'ascii'),
-          key.publicKey,
-          signature,
-        );
-    } catch {
-      signatureOk = false;
-    }
-    if (!signatureOk) {
+    if (!this.isSignatureValid(payloadB64, signatureB64, key.publicKey)) {
       return this.reject('BAD_SIGNATURE');
     }
 
@@ -282,6 +268,28 @@ export class QrVerifier {
     }
 
     return { valid: true, payload };
+  }
+
+  private isSignatureValid(
+    payloadB64: string,
+    signatureB64: string,
+    publicKey: crypto.KeyObject,
+  ): boolean {
+    const signature = Buffer.from(signatureB64, 'base64url');
+    if (signature.length !== 64) {
+      return false;
+    }
+    try {
+      // En Ed25519 el algoritmo de resumen debe ser null (API.md §8.3).
+      return crypto.verify(
+        null,
+        Buffer.from(`${QR_TOKEN_PREFIX}.${payloadB64}`, 'ascii'),
+        publicKey,
+        signature,
+      );
+    } catch {
+      return false;
+    }
   }
 
   private parsePayload(payloadB64: string): QrPayload | null {

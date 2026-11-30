@@ -269,10 +269,7 @@ describe('QR firmado ab1', () => {
       ['iat no entero', { iat: NOW_S + 0.5 }],
     ])('rechaza un payload inválido (%s)', (_, overrides) => {
       const { kid, privateKey, verificationKey } = makeKey();
-      const token = signQrToken(
-        { ...payload(kid), ...overrides } as QrPayload,
-        privateKey,
-      );
+      const token = signQrToken({ ...payload(kid), ...overrides }, privateKey);
       expect(
         verifierFor(verificationKey).verify(token, at(NOW_S)),
       ).toMatchObject({

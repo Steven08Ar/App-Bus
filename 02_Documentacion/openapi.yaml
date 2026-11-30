@@ -210,6 +210,89 @@ paths:
       summary: Verifica el estado del servicio, PostgreSQL y PostGIS
       tags:
         - Salud
+  /api/v1/qr/token:
+    post:
+      operationId: QrController_issueToken
+      parameters: []
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QrTokenResponseDto"
+        "401":
+          description: No autorizado
+        "403":
+          description: Solo para el perfil Usuario activo
+        "429":
+          description: Límite de códigos por minuto
+        "503":
+          description: Módulo QR deshabilitado o sin clave activa
+      security:
+        - bearer: []
+      summary: Emite un código QR firmado de vida corta para abordar el bus
+      tags:
+        - Código QR
+  /api/v1/qr/public-keys:
+    get:
+      operationId: QrController_publicKeys
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QrPublicKeysResponseDto"
+        "503":
+          description: Módulo QR deshabilitado
+      security:
+        - bearer: []
+      summary: Claves públicas para verificar los códigos QR sin conexión (app del Bus)
+      tags:
+        - Código QR
+  /api/v1/admin/qr/keys:
+    get:
+      operationId: AdminQrKeysController_list
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QrKeysListResponseDto"
+      security:
+        - bearer: []
+      summary: Lista las claves de firma del QR (sin material privado)
+      tags:
+        - Administración · claves QR
+  /api/v1/admin/qr/keys/rotate:
+    post:
+      operationId: AdminQrKeysController_rotate
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RotateQrKeyDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RotatedQrKeyResponseDto"
+        "503":
+          description: Falta la clave de cifrado del módulo QR
+      security:
+        - bearer: []
+      summary: "Rota la clave de firma: la anterior queda solo para verificar o se
+        revoca"
+      tags:
+        - Administración · claves QR
 info:
   title: App Bus API
   description: API central y servicio en tiempo real para el seguimiento de buses
@@ -323,6 +406,7 @@ components:
         refreshToken:
           type: string
           description: Token opaco de refresco vigente
+          maxLength: 128
       required:
         - refreshToken
     RefreshTokensResponseDto:
@@ -346,6 +430,7 @@ components:
           type: string
           description: Token de refresco específico a revocar (requerido si allSessions es
             false)
+          maxLength: 128
         allSessions:
           type: boolean
           default: false
@@ -444,3 +529,173 @@ components:
         - timestamp
         - database
         - postgis
+    QrTokenResponseDto:
+      type: object
+      properties:
+        qrToken:
+          type: string
+          description: "Contenido del código QR: ab1.<payloadB64Url>.<firmaB64Url>"
+        jti:
+          type: string
+          format: uuid
+        kid:
+          type: string
+          example: k-20261130-3fa2c1
+        issuedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        ttlSeconds:
+          type: number
+          example: 60
+      required:
+        - qrToken
+        - jti
+        - kid
+        - issuedAt
+        - expiresAt
+        - ttlSeconds
+    QrPublicKeyDto:
+      type: object
+      properties:
+        kid:
+          type: string
+          example: k-20261130-3fa2c1
+        algorithm:
+          type: string
+          example: Ed25519
+        publicKeyPem:
+          type: string
+          description: Clave pública SPKI en PEM
+        publicKeyRawB64Url:
+          type: string
+          description: Clave pública cruda de 32 bytes en base64url sin relleno
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - VERIFY_ONLY
+        activatedAt:
+          type: string
+          format: date-time
+        verifyUntil:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - kid
+        - algorithm
+        - publicKeyPem
+        - publicKeyRawB64Url
+        - status
+        - activatedAt
+    QrPublicKeysResponseDto:
+      type: object
+      properties:
+        serverTime:
+          type: string
+          format: date-time
+        clockSkewToleranceSeconds:
+          type: number
+          example: 15
+        offlineMaxSyncHours:
+          type: number
+          example: 72
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/QrPublicKeyDto"
+      required:
+        - serverTime
+        - clockSkewToleranceSeconds
+        - offlineMaxSyncHours
+        - keys
+    QrKeyMetadataDto:
+      type: object
+      properties:
+        kid:
+          type: string
+        algorithm:
+          type: string
+          example: Ed25519
+        status:
+          type: string
+          enum: &a2
+            - ACTIVE
+            - VERIFY_ONLY
+            - REVOKED
+        activatedAt:
+          type: string
+          format: date-time
+        verifyUntil:
+          type: string
+          format: date-time
+          nullable: true
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - kid
+        - algorithm
+        - status
+        - activatedAt
+    QrKeysListResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QrKeyMetadataDto"
+      required:
+        - items
+    RotateQrKeyDto:
+      type: object
+      properties:
+        graceHours:
+          type: number
+          default: 72
+          minimum: 0
+          maximum: 168
+          description: Horas durante las que la clave saliente sigue sirviendo para
+            verificar
+        emergencyRevokePrevious:
+          type: boolean
+          default: false
+          description: Revoca de inmediato la clave saliente (por ejemplo, si se sospecha
+            que se filtró)
+    RotatedQrKeyResponseDto:
+      type: object
+      properties:
+        kid:
+          type: string
+        algorithm:
+          type: string
+          example: Ed25519
+        status:
+          type: string
+          enum: *a2
+        activatedAt:
+          type: string
+          format: date-time
+        verifyUntil:
+          type: string
+          format: date-time
+          nullable: true
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+        publicKeyPem:
+          type: string
+        publicKeyRawB64Url:
+          type: string
+      required:
+        - kid
+        - algorithm
+        - status
+        - activatedAt
+        - publicKeyPem
+        - publicKeyRawB64Url

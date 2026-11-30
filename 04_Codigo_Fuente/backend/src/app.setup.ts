@@ -1,11 +1,15 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
-import { parseCorsOrigins } from './config/env.validation';
+import { parseCorsOrigins, parseTrustProxy } from './config/env.validation';
 import { buildOpenApiDocument } from './openapi/build-openapi';
+
+/** Tamaño máximo del cuerpo HTTP (contrato de seguridad: <= 256 KB). */
+export const HTTP_BODY_LIMIT = '256kb';
 
 export interface ConfigureAppOptions {
   enableWs?: boolean;
@@ -51,7 +55,26 @@ export function configureApp(
   configService: ConfigService,
   options: ConfigureAppOptions = {},
 ): void {
-  const { enableWs = true, enableSwagger = true } = options;
+  const swaggerByDefault =
+    configService.get<string>('NODE_ENV') !== 'production' ||
+    configService.get<boolean>('SWAGGER_ENABLED') === true;
+  const { enableWs = true, enableSwagger = swaggerByDefault } = options;
+
+  const httpAdapter = app.getHttpAdapter();
+  if (httpAdapter.getType() === 'express') {
+    const expressApp = app as NestExpressApplication;
+    // Detrás de un proxy inverso, req.ip debe ser la IP real del cliente para
+    // que los límites de peticiones no traten a todos como una sola IP.
+    expressApp.set(
+      'trust proxy',
+      parseTrustProxy(configService.get<string>('TRUST_PROXY')),
+    );
+    expressApp.useBodyParser('json', { limit: HTTP_BODY_LIMIT });
+    expressApp.useBodyParser('urlencoded', {
+      limit: HTTP_BODY_LIMIT,
+      extended: false,
+    });
+  }
 
   app.use(helmet());
 

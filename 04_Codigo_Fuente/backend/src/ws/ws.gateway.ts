@@ -1,5 +1,6 @@
 import { IncomingMessage } from 'node:http';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   ConnectedSocket,
   MessageBody,
@@ -10,15 +11,25 @@ import {
 } from '@nestjs/websockets';
 import { WebSocket } from 'ws';
 import { AccessTokenService } from '../auth/access-token.service';
-import { Role } from '../auth/auth.types';
+import { AuthenticatedUser, Role } from '../auth/auth.types';
+import { parseCorsOrigins } from '../config/env.validation';
 import { WsSessionRegistry } from './ws-session.registry';
 
 export const WS_AUTH_TIMEOUT_MS = 5000;
 export const WS_CLOSE_UNAUTHORIZED = 4001;
 
+/** Parámetros de consulta con los que NUNCA se acepta un token (quedarían en registros). */
+export const FORBIDDEN_QUERY_TOKEN_PARAMS = [
+  'token',
+  'accesstoken',
+  'access_token',
+] as const;
+
 export interface WsClientContext {
   userId: string;
   role: Role;
+  /** Caducidad del token de acceso usado (ms desde época Unix), si se conoce. */
+  expiresAtMs?: number;
 }
 
 export interface WsMessage<T = unknown> {
@@ -53,16 +64,30 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     WebSocket,
     ReturnType<typeof setTimeout>
   >();
+  /** Cierra el socket cuando caduca su token de acceso si no lo renovó con auth.refresh. */
+  private readonly expiryTimers = new Map<
+    WebSocket,
+    ReturnType<typeof setTimeout>
+  >();
+  /** Sockets con una autenticación en curso (evita autenticaciones simultáneas). */
+  private readonly authenticating = new Set<WebSocket>();
 
   constructor(
     private readonly accessTokenService: AccessTokenService,
     private readonly sessionRegistry: WsSessionRegistry,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   async handleConnection(
     client: WebSocket,
     request: IncomingMessage,
   ): Promise<void> {
+    if (!this.isOriginAllowed(request)) {
+      this.logger.warn('Conexión WebSocket rechazada por origen no permitido');
+      this.rejectUnauthorized(client, 'Origen no permitido', 'FORBIDDEN');
+      return;
+    }
+
     if (this.hasQueryToken(request)) {
       this.logger.warn(
         'Conexión WebSocket rechazada por enviar token en la URL',
@@ -75,6 +100,10 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     const headerToken = this.extractBearerHeader(request);
+    if (headerToken === '') {
+      this.rejectUnauthorized(client, 'Cabecera Authorization inválida');
+      return;
+    }
     if (headerToken !== null) {
       await this.authenticateSocket(client, headerToken, true);
       return;
@@ -95,6 +124,8 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   handleDisconnect(client: WebSocket): void {
     this.clearAuthTimer(client);
+    this.clearExpiryTimer(client);
+    this.authenticating.delete(client);
     const context = this.clients.get(client);
     if (context) {
       this.clients.delete(client);
@@ -107,6 +138,16 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @ConnectedSocket() client: WebSocket,
     @MessageBody() body: WsAuthPayload | undefined,
   ): Promise<WsMessage<WsAuthOkData> | undefined> {
+    if (this.clients.has(client) || this.authenticating.has(client)) {
+      // Un socket se autentica una sola vez; para renovar el token existe auth.refresh.
+      this.sendError(
+        client,
+        'CONFLICT',
+        'El socket ya está autenticado o autenticándose; usa auth.refresh',
+      );
+      return undefined;
+    }
+
     this.clearAuthTimer(client);
 
     const token =
@@ -156,11 +197,9 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return undefined;
       }
 
-      const updated: WsClientContext = {
-        userId: user.userId,
-        role: user.role,
-      };
+      const updated = this.toContext(user);
       this.clients.set(client, updated);
+      this.scheduleExpiry(client, updated);
 
       return {
         type: 'auth.ok',
@@ -181,7 +220,7 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @ConnectedSocket() client: WebSocket,
     @MessageBody() body: WsPingPayload | undefined,
   ): WsMessage<WsPongData> | undefined {
-    const context = this.clients.get(client);
+    const context = this.getClientContext(client);
     if (!context) {
       this.rejectUnauthorized(client, 'Socket no autenticado');
       return undefined;
@@ -200,8 +239,23 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     };
   }
 
+  /**
+   * Contexto del socket solo si sigue autenticado y su token no ha caducado.
+   * Los demás módulos deben usarlo antes de atender cualquier mensaje.
+   */
   getClientContext(client: WebSocket): WsClientContext | undefined {
-    return this.clients.get(client);
+    const context = this.clients.get(client);
+    if (!context) {
+      return undefined;
+    }
+    if (
+      context.expiresAtMs !== undefined &&
+      Date.now() >= context.expiresAtMs
+    ) {
+      this.rejectUnauthorized(client, 'Token de acceso expirado');
+      return undefined;
+    }
+    return context;
   }
 
   private async authenticateSocket(
@@ -209,6 +263,7 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     token: string,
     sendImmediately: boolean,
   ): Promise<WsMessage<WsAuthOkData> | null> {
+    this.authenticating.add(client);
     try {
       const user = await this.accessTokenService.verifyActiveUser(token);
       if (client.readyState !== WebSocket.OPEN) {
@@ -217,15 +272,18 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       const previous = this.clients.get(client);
       if (previous && previous.userId !== user.userId) {
-        this.sessionRegistry.unregister(previous.userId, client);
+        // Un socket no puede cambiar de usuario.
+        this.rejectUnauthorized(
+          client,
+          'El token no corresponde al usuario de la sesión',
+        );
+        return null;
       }
 
-      const context: WsClientContext = {
-        userId: user.userId,
-        role: user.role,
-      };
+      const context = this.toContext(user);
       this.clients.set(client, context);
       this.sessionRegistry.register(user.userId, client);
+      this.scheduleExpiry(client, context);
 
       const authOk: WsMessage<WsAuthOkData> = {
         type: 'auth.ok',
@@ -247,28 +305,54 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       );
       this.rejectUnauthorized(client, 'Token inválido o usuario inactivo');
       return null;
+    } finally {
+      this.authenticating.delete(client);
     }
   }
 
-  private rejectUnauthorized(client: WebSocket, message: string): void {
+  private toContext(user: AuthenticatedUser): WsClientContext {
+    return {
+      userId: user.userId,
+      role: user.role,
+      expiresAtMs: user.tokenExpiresAt,
+    };
+  }
+
+  private scheduleExpiry(client: WebSocket, context: WsClientContext): void {
+    this.clearExpiryTimer(client);
+    if (context.expiresAtMs === undefined) {
+      return;
+    }
+    const delay = Math.max(0, context.expiresAtMs - Date.now());
+    const timer = setTimeout(() => {
+      this.expiryTimers.delete(client);
+      this.logger.warn('Conexión WebSocket cerrada por token expirado');
+      this.rejectUnauthorized(client, 'Token de acceso expirado');
+    }, delay);
+    timer.unref?.();
+    this.expiryTimers.set(client, timer);
+  }
+
+  private sendError(client: WebSocket, code: string, message: string): void {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(JSON.stringify({ type: 'error', data: { code, message } }));
+    }
+  }
+
+  private rejectUnauthorized(
+    client: WebSocket,
+    message: string,
+    code: 'UNAUTHORIZED' | 'FORBIDDEN' = 'UNAUTHORIZED',
+  ): void {
     this.clearAuthTimer(client);
+    this.clearExpiryTimer(client);
     const existing = this.clients.get(client);
     if (existing) {
       this.clients.delete(client);
       this.sessionRegistry.unregister(existing.userId, client);
     }
 
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(
-        JSON.stringify({
-          type: 'error',
-          data: {
-            code: 'UNAUTHORIZED',
-            message,
-          },
-        }),
-      );
-    }
+    this.sendError(client, code, message);
     if (
       client.readyState === WebSocket.OPEN ||
       client.readyState === WebSocket.CONNECTING
@@ -285,6 +369,30 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  private clearExpiryTimer(client: WebSocket): void {
+    const timer = this.expiryTimers.get(client);
+    if (timer) {
+      clearTimeout(timer);
+      this.expiryTimers.delete(client);
+    }
+  }
+
+  /**
+   * Protección contra secuestro de WebSocket entre sitios: si el navegador envía
+   * Origin, debe estar en CORS_ORIGINS. Los clientes nativos no envían Origin.
+   */
+  private isOriginAllowed(request: IncomingMessage): boolean {
+    const origin = request.headers?.origin;
+    if (typeof origin !== 'string' || origin.length === 0) {
+      return true;
+    }
+    const allowed = parseCorsOrigins(
+      this.configService?.get<string>('CORS_ORIGINS'),
+    );
+    return allowed.includes('*') || allowed.includes(origin);
+  }
+
+  /** null: sin cabecera; '': cabecera presente pero mal formada; string: token. */
   private extractBearerHeader(request: IncomingMessage): string | null {
     const authHeader = request.headers.authorization;
     if (typeof authHeader !== 'string') {
@@ -300,9 +408,19 @@ export class AppWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
     try {
       const parsedUrl = new URL(request.url, 'http://localhost');
-      return parsedUrl.searchParams.has('token');
-    } catch {
+      for (const key of parsedUrl.searchParams.keys()) {
+        if (
+          (FORBIDDEN_QUERY_TOKEN_PARAMS as readonly string[]).includes(
+            key.toLowerCase(),
+          )
+        ) {
+          return true;
+        }
+      }
       return false;
+    } catch {
+      // Ante una URL que no se puede interpretar, se rechaza por prudencia.
+      return true;
     }
   }
 }

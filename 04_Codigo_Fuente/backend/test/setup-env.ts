@@ -10,3 +10,5 @@ process.env.THROTTLE_LIMIT ??= '1000';
 process.env.THROTTLE_LOGIN_LIMIT ??= '100';
 process.env.THROTTLE_REGISTER_LIMIT ??= '100';
 process.env.THROTTLE_REFRESH_LIMIT ??= '100';
+process.env.QR_KEY_ENCRYPTION_SECRET ??=
+  'secreto-e2e-cifrado-qr-de-prueba-con-mas-de-32-caracteres';

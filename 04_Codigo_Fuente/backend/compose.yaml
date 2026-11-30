@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-appbus_dev_cambiar}
       POSTGRES_DB: ${POSTGRES_DB:-appbus}
     ports:
-      - '5434:5432'
+      - '127.0.0.1:5434:5432'
     volumes:
       - pgdata_dev:/var/lib/postgresql/data
     healthcheck:
@@ -27,7 +27,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:-appbus_test_cambiar}
       POSTGRES_DB: ${POSTGRES_TEST_DB:-appbus_test}
     ports:
-      - '5435:5432'
+      - '127.0.0.1:5435:5432'
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

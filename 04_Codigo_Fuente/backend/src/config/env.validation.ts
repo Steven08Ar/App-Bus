@@ -59,6 +59,25 @@ export class EnvironmentVariables {
   @IsString()
   CORS_ORIGINS = '';
 
+  /**
+   * Proxies de confianza para Express ('trust proxy'): vacío o "false" para
+   * ninguno, un número de saltos (por ejemplo "1" tras un único proxy) o una
+   * lista de IP/subredes. "true" está prohibido: confiaría en cualquier cliente
+   * y permitiría falsear la IP con X-Forwarded-For.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^(?!\s*true\s*$).*$/i, {
+    message:
+      'TRUST_PROXY no puede ser "true"; indica el número de proxies o sus direcciones',
+  })
+  TRUST_PROXY = '';
+
+  /** Swagger en producción solo si se habilita expresamente. */
+  @Transform(toOptionalBoolean(false))
+  @IsBoolean()
+  SWAGGER_ENABLED = false;
+
   @IsString()
   @MinLength(32, {
     message: 'JWT_ACCESS_SECRET debe tener al menos 32 caracteres',
@@ -91,6 +110,46 @@ export class EnvironmentVariables {
   @IsBoolean()
   FEATURE_QR_BOARDING_ENABLED = true;
 
+  /**
+   * Secreto maestro para cifrar la clave privada Ed25519 del QR (AES-256-GCM).
+   * Opcional para no impedir el arranque de entornos sin QR; si falta, los
+   * endpoints del QR responden 503.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(32, {
+    message: 'QR_KEY_ENCRYPTION_SECRET debe tener al menos 32 caracteres',
+  })
+  QR_KEY_ENCRYPTION_SECRET?: string;
+
+  /** Vida del código QR en segundos (contrato: 30 a 90, por defecto 60). */
+  @Transform(toOptionalInt(60))
+  @IsInt()
+  @Min(30)
+  @Max(90)
+  QR_TTL_SECONDS = 60;
+
+  /** Tolerancia de deriva de reloj al verificar un QR (segundos). */
+  @Transform(toOptionalInt(15))
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  QR_CLOCK_SKEW_SECONDS = 15;
+
+  /** Antigüedad máxima de un escaneo sin conexión al sincronizarlo (horas). */
+  @Transform(toOptionalInt(72))
+  @IsInt()
+  @Min(1)
+  @Max(168)
+  QR_OFFLINE_MAX_SYNC_HOURS = 72;
+
+  /** Códigos QR que un mismo usuario puede pedir por minuto. */
+  @Transform(toOptionalInt(6))
+  @IsInt()
+  @Min(1)
+  @Max(60)
+  QR_TOKEN_RATE_LIMIT_PER_MINUTE = 6;
+
   @Transform(toOptionalInt(60000))
   @IsInt()
   @Min(1000)
@@ -122,7 +181,7 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
-  @MinLength(8)
+  @MinLength(12)
   SEED_ADMIN_PASSWORD?: string;
 
   @IsOptional()
@@ -136,7 +195,7 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
-  @MinLength(8)
+  @MinLength(12)
   ADMIN_PASSWORD?: string;
 
   @IsOptional()
@@ -180,19 +239,67 @@ export function validateEnv(
     skipMissingProperties: false,
   });
 
-  if (errors.length > 0) {
-    const details = errors
-      .map((err) => {
-        const constraints = err.constraints
-          ? Object.values(err.constraints).join('; ')
-          : 'inválido';
-        return `${err.property}: ${constraints}`;
-      })
-      .join(' | ');
-    throw new Error(`Variables de entorno inválidas: ${details}`);
+  const details = errors.map((err) => {
+    const constraints = err.constraints
+      ? Object.values(err.constraints).join('; ')
+      : 'inválido';
+    return `${err.property}: ${constraints}`;
+  });
+
+  if (validated.NODE_ENV === 'production') {
+    details.push(...findExampleSecretsInProduction(config));
+  }
+
+  if (details.length > 0) {
+    throw new Error(`Variables de entorno inválidas: ${details.join(' | ')}`);
   }
 
   return validated;
+}
+
+/** Variables secretas que nunca pueden quedarse con un valor de ejemplo en producción. */
+export const PRODUCTION_SECRET_KEYS = [
+  'JWT_ACCESS_SECRET',
+  'PRIVACY_HMAC_SECRET',
+  'QR_KEY_ENCRYPTION_SECRET',
+  'SEED_ADMIN_PASSWORD',
+  'ADMIN_PASSWORD',
+] as const;
+
+/**
+ * Detecta secretos de ejemplo (los de .env.example contienen "cambia" o
+ * "ejemplo") para impedir que un despliegue de producción arranque con ellos.
+ */
+export function findExampleSecretsInProduction(
+  config: Record<string, unknown>,
+): string[] {
+  const problems: string[] = [];
+  for (const key of PRODUCTION_SECRET_KEYS) {
+    const value = config[key];
+    if (
+      typeof value === 'string' &&
+      /cambia|ejemplo|change[-_ ]?me|falso/i.test(value)
+    ) {
+      problems.push(
+        `${key}: en producción no se permite un valor de ejemplo; genera uno propio`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** Convierte TRUST_PROXY al valor que espera Express en 'trust proxy'. */
+export function parseTrustProxy(
+  raw: string | undefined,
+): false | number | string {
+  const value = (raw ?? '').trim();
+  if (value === '' || value.toLowerCase() === 'false') {
+    return false;
+  }
+  if (/^\d+$/.test(value)) {
+    return Number(value);
+  }
+  return value;
 }
 
 export function parseCorsOrigins(raw: string | undefined): string[] {

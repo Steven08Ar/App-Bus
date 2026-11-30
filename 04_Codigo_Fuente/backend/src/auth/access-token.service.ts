@@ -18,6 +18,9 @@ import {
   Role,
 } from './auth.types';
 
+/** Único algoritmo aceptado para los tokens de acceso (evita confusión de algoritmo). */
+export const JWT_ALGORITHM = 'HS256' as const;
+
 @Injectable()
 export class AccessTokenService {
   constructor(
@@ -33,6 +36,7 @@ export class AccessTokenService {
         Record<string, unknown>
       >(token, {
         secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
+        algorithms: [JWT_ALGORITHM],
       });
       const sub = payload.sub;
       const role = payload.role;
@@ -101,6 +105,8 @@ export class AccessTokenService {
       role: user.role,
       email: user.email,
       name: user.name,
+      tokenExpiresAt:
+        payload.exp !== undefined ? payload.exp * 1000 : undefined,
     };
   }
 }

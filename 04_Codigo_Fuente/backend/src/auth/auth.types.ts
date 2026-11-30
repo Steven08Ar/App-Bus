@@ -19,6 +19,8 @@ export interface AuthenticatedUser {
   role: Role;
   email: string;
   name: string;
+  /** Instante (ms desde época Unix) en que caduca el token de acceso usado. */
+  tokenExpiresAt?: number;
 }
 
 export interface UserProfile {

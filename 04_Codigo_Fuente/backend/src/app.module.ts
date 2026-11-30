@@ -8,6 +8,7 @@ import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './db/database.module';
 import { HealthModule } from './health/health.module';
+import { QrModule } from './qr/qr.module';
 import { WsModule } from './ws/ws.module';
 
 @Module({
@@ -32,6 +33,7 @@ import { WsModule } from './ws/ws.module';
     WsModule,
     AuthModule,
     HealthModule,
+    QrModule,
   ],
   providers: [
     {

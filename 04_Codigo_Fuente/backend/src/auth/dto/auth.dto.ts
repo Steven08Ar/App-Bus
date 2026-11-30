@@ -86,9 +86,14 @@ export class LoginDto {
 }
 
 export class RefreshTokenDto {
-  @ApiProperty({ type: String, description: 'Token opaco de refresco vigente' })
+  @ApiProperty({
+    type: String,
+    description: 'Token opaco de refresco vigente',
+    maxLength: 128,
+  })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(128)
   refreshToken!: string;
 }
 
@@ -97,10 +102,12 @@ export class LogoutDto {
     type: String,
     description:
       'Token de refresco específico a revocar (requerido si allSessions es false)',
+    maxLength: 128,
   })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(128)
   refreshToken?: string;
 
   @ApiPropertyOptional({

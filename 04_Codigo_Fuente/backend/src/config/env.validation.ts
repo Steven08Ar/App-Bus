@@ -110,6 +110,46 @@ export class EnvironmentVariables {
   @IsBoolean()
   FEATURE_QR_BOARDING_ENABLED = true;
 
+  /**
+   * Secreto maestro para cifrar la clave privada Ed25519 del QR (AES-256-GCM).
+   * Opcional para no impedir el arranque de entornos sin QR; si falta, los
+   * endpoints del QR responden 503.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(32, {
+    message: 'QR_KEY_ENCRYPTION_SECRET debe tener al menos 32 caracteres',
+  })
+  QR_KEY_ENCRYPTION_SECRET?: string;
+
+  /** Vida del código QR en segundos (contrato: 30 a 90, por defecto 60). */
+  @Transform(toOptionalInt(60))
+  @IsInt()
+  @Min(30)
+  @Max(90)
+  QR_TTL_SECONDS = 60;
+
+  /** Tolerancia de deriva de reloj al verificar un QR (segundos). */
+  @Transform(toOptionalInt(15))
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  QR_CLOCK_SKEW_SECONDS = 15;
+
+  /** Antigüedad máxima de un escaneo sin conexión al sincronizarlo (horas). */
+  @Transform(toOptionalInt(72))
+  @IsInt()
+  @Min(1)
+  @Max(168)
+  QR_OFFLINE_MAX_SYNC_HOURS = 72;
+
+  /** Códigos QR que un mismo usuario puede pedir por minuto. */
+  @Transform(toOptionalInt(6))
+  @IsInt()
+  @Min(1)
+  @Max(60)
+  QR_TOKEN_RATE_LIMIT_PER_MINUTE = 6;
+
   @Transform(toOptionalInt(60000))
   @IsInt()
   @Min(1000)

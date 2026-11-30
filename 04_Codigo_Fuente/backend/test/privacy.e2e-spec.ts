@@ -48,8 +48,7 @@ describe('Privacidad: exportar, eliminar y retención (e2e)', () => {
     key: `prueba-${run}`,
     exportUserData: (userId) =>
       Promise.resolve({
-        assignedBuses: [{ code: `BUS-${userId.slice(0, 4)}` }],
-        operatedTrips: [],
+        seccionDePrueba: [{ code: `PRUEBA-${userId.slice(0, 4)}` }],
       }),
     anonymizeUser: (userId) => {
       if (failAnonymize) {
@@ -144,10 +143,14 @@ describe('Privacidad: exportar, eliminar y retención (e2e)', () => {
           status: 'COMPLETADA',
         }),
       ]);
-      // Sección de un módulo con la forma del contrato.
-      expect(body.assignedBuses).toEqual([
-        { code: `BUS-${titular.id.slice(0, 4)}` },
+      // Sección de un módulo genérico, repartida en el nivel superior.
+      expect(body.seccionDePrueba).toEqual([
+        { code: `PRUEBA-${titular.id.slice(0, 4)}` },
       ]);
+      // Secciones de los módulos reales de viajes y abordajes (vacías para esta persona).
+      expect(body.assignedBuses).toEqual([]);
+      expect(body.operatedTrips).toEqual([]);
+      expect(body.boardings).toEqual([]);
       // Nunca aparecen datos de otra persona.
       const text = JSON.stringify(body);
       expect(text).not.toContain(otro.email);

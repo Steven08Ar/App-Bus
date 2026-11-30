@@ -257,6 +257,12 @@ export class EnvironmentVariables {
   @Max(3650)
   RETENTION_BOARDINGS_DAYS = 30;
 
+  @Transform(toOptionalInt(30))
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  RETENTION_TRIP_OPERATOR_DAYS = 30;
+
   @Transform(toOptionalInt(90))
   @IsInt()
   @Min(1)

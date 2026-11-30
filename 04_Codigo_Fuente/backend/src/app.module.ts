@@ -5,6 +5,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AdminUsersModule } from './admin-users/admin-users.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { BoardingsModule } from './boardings/boardings.module';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './db/database.module';
@@ -44,6 +45,7 @@ import { TripsModule } from './trips/trips.module';
     HealthModule,
     QrModule,
     PrivacyModule,
+    BoardingsModule,
     FleetModule,
     TripsModule,
     TelemetryModule,

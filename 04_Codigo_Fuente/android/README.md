@@ -7,7 +7,7 @@ Consumen el backend único según su contrato (`02_Documentacion/API.md`).
 | --- | --- |
 | `core` | Cliente del API v1 (con renovación del token), sesión cifrada con el Android Keystore, WebSocket `/ws` y componente de mapa MapLibre |
 | `app-usuario` | App de estudiantes y comunidad universitaria |
-| `app-bus` | App del conductor: **pendiente** (próxima entrega; usará `core`) |
+| `app-bus` | App del conductor (perfil BUS): viaje, envío de la ubicación y lectura del QR de abordaje |
 
 ## App de usuarios: pantallas
 - **Bienvenida, registro e inicio de sesión.** El registro exige aceptar la política de privacidad; los textos se
@@ -18,6 +18,46 @@ Consumen el backend único según su contrato (`02_Documentacion/API.md`).
 - **Mi QR:** código para abordar con cuenta regresiva y renovación automática; pantalla a máximo brillo.
 - **Perfil:** nombre, contraseña, autorizaciones aceptadas, descarga de mis datos (JSON) y eliminación de la cuenta.
 
+## App del conductor (`app-bus`)
+- **Inicio de sesión solo para el perfil BUS.** Con otro rol se muestra un aviso y se cierra la sesión.
+- **Consentimiento `BUS_LOCATION`.** Si falta, se explica qué se envía y para qué antes de aceptarlo; quien no
+  acepta sale de la sesión. La versión está en `BUS_LOCATION_CONSENT_VERSION` (BuildConfig) y debe coincidir con la
+  del backend (`BUS_LOCATION_CONSENT_VERSION` o, si está vacía, `PRIVACY_POLICY_VERSION`).
+- **Viaje.** Elige bus y ruta de `GET /trips/active`, inicia y termina el viaje (con confirmación).
+- **Ubicación.** Un servicio en primer plano de tipo `location`, con notificación permanente, toma la posición del
+  GPS cada 5 s solo mientras hay un viaje en curso. Las posiciones van a una cola persistente (máximo 2000, unas 2,8 h
+  sin señal; si se llena se descartan las más antiguas) y se envían en lotes de hasta 200 por
+  `POST /trips/:tripId/positions/batch`, idempotentes por `clientPointId`. Se descartan lecturas con precisión peor
+  que 150 m y la hora se ajusta al reloj del servidor. Si el viaje se cierra desde la administración, el servicio se
+  detiene solo.
+- **Permisos, en este orden y con explicación previa:** ubicación precisa («mientras se usa la app»), notificaciones
+  (Android 13+) y cámara al abrir el escáner. **No se pide ubicación en segundo plano**
+  (`ACCESS_BACKGROUND_LOCATION`): el servicio en primer plano, iniciado por el conductor desde la app, sigue recibiendo
+  la ubicación con la pantalla apagada. No se usan los servicios de Google Play (se usa `LocationManager`).
+- **Escáner del QR** con CameraX y ZXing. La verificación es **sin conexión**, con las claves de
+  `GET /qr/public-keys` (clave cruda Ed25519 de 32 bytes) guardadas en el teléfono y renovadas cada hora. Comprueba,
+  según `02_Documentacion/API.md` §8.4:
+  - formato `ab1`, `v = 1` y validez máxima de 120 s;
+  - `kid` en estado `ACTIVE` o `VERIFY_ONLY` dentro de `verifyUntil`;
+  - firma Ed25519;
+  - vigencia con la tolerancia de reloj y el desfase medido con el servidor;
+  - `jti` no usado antes en este teléfono;
+  - un solo abordaje por estudiante y viaje.
+- **Resultado:** pantalla completa **solo verde o roja**, con icono, texto, sonido y vibración distintos, y anuncio de
+  TalkBack. Nunca muestra nombre ni correo (decisión #15b). El mismo QR no se vuelve a leer durante 10 s, para no
+  marcar en rojo al estudiante que sigue mostrándolo.
+- **Abordajes:** van a una cola persistente y se sincronizan con `POST /boardings/batch` y su `clientEventId`.
+  Reenviar tras un corte no duplica nada, y un evento solo sale de la cola cuando el servidor lo ha procesado. Si un
+  lote es rechazado por estructura (400), se envía de uno en uno para aislar el evento problemático.
+- **Datos en el teléfono** (almacenamiento privado, sin copias de seguridad):
+  - claves públicas del QR;
+  - viaje en curso;
+  - colas de posiciones y abordajes;
+  - `jti` usados hasta que caducan;
+  - un resumen SHA-256 de `viaje:estudiante` (no el identificador) para la regla de un abordaje por viaje.
+
+  Todo se borra al cerrar sesión. No se registran en el log tokens, coordenadas ni QR.
+
 ## Requisitos
 - Android Studio con el SDK de Android (plataforma 36). Gradle 8.13 se descarga con el wrapper.
 - JDK 17 o superior para Gradle (sirve el que trae Android Studio en `jbr`).
@@ -26,11 +66,19 @@ Consumen el backend único según su contrato (`02_Documentacion/API.md`).
 ```powershell
 cd 04_Codigo_Fuente/android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-.\gradlew assembleDebug        # APK en app-usuario/build/outputs/apk/debug/
-.\gradlew testDebugUnitTest    # pruebas unitarias de core y app-usuario
+.\gradlew assembleDebug        # APK en app-usuario/ y app-bus/build/outputs/apk/debug/
+.\gradlew testDebugUnitTest    # pruebas unitarias de core, app-usuario y app-bus
 .\gradlew lintDebug            # lint de Android
 ```
 La primera vez, Android Studio crea `local.properties` con la ruta del SDK (no se sube a git).
+
+### Prueba de punta a punta de la app del conductor
+`app-bus/src/test/.../RealBackendTest.kt` recorre el flujo completo contra un backend real con datos inventados:
+registro de un estudiante, su QR, inicio de sesión del conductor, consentimiento, inicio de viaje, verificación sin
+conexión del QR real, repetición y segundo QR rechazados, sincronización del abordaje, posiciones, bus visible en vivo
+y fin del viaje. Se omite salvo que existan las variables `APPBUS_E2E_URL`, `APPBUS_E2E_BUS_EMAIL`,
+`APPBUS_E2E_BUS_PASSWORD` (cuenta BUS de prueba) y `APPBUS_E2E_POLICY` (versión de la política). Nunca uses
+credenciales reales.
 
 ## Ejecutar contra el backend local
 - **Emulador:** en debug la app usa `http://10.0.2.2:3002` (el equipo anfitrión visto desde el emulador). Arranca el
@@ -74,8 +122,14 @@ las últimas compatibles con la plataforma 36 y AGP 8.13. Lint avisa de que hay 
 | kotlinx-serialization-json | 1.13.0 | Apache-2.0 | JSON del API |
 | com.squareup.okhttp3:okhttp / mockwebserver | 5.3.2 | Apache-2.0 | HTTP y WebSocket / pruebas |
 | org.maplibre.gl:android-sdk | 13.8.0 | BSD-2-Clause | Mapa |
-| com.google.zxing:core | 3.5.4 | Apache-2.0 | Imagen del código QR |
+| com.google.zxing:core | 3.5.4 | Apache-2.0 | Imagen del código QR (usuario) y lectura del QR (conductor) |
+| androidx.camera (core, camera2, lifecycle, view) | 1.7.0 | Apache-2.0 | Cámara del escáner (conductor) |
+| org.bouncycastle:bcprov-jdk18on | 1.87 | Bouncy Castle Licence (tipo MIT) | Verificación Ed25519 del QR (conductor) |
 | junit:junit | 4.13.2 | EPL-1.0 | Solo pruebas |
+
+**Por qué Bouncy Castle:** la app admite desde Android 8 (API 26), cuyo `java.security` no incluye Ed25519; con
+Bouncy Castle la verificación es la misma en todas las versiones. Se usa únicamente su verificador `Ed25519Signer`; en release, R8 elimina el resto de la
+librería. Su licencia exige conservar el aviso de copyright en la app publicada.
 
 MapLibre exige conservar su aviso de licencia (BSD-2-Clause) en la app publicada; los datos de OpenStreetMap exigen la
 atribución visible (ODbL). Ver `08_Legal/LICENCIAS_Y_ATRIBUCIONES.md`.

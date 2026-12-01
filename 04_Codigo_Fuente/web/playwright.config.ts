@@ -10,7 +10,7 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     channel: "chromium",
-    baseURL: "http://localhost:5173",
+    baseURL: "http://localhost:5180",
     actionTimeout: 10_000,
     viewport: { width: 1440, height: 900 },
     colorScheme: "light",

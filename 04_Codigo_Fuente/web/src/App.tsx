@@ -26,13 +26,16 @@ function initialTheme(): Theme {
 
 export default function App() {
   const path = useHash();
+  const publicPath = window.location.pathname.replace(/\/$/, "");
+  const publicPage = publicPath === "/privacidad" || publicPath === "/soporte";
+  const currentPath = publicPage ? publicPath : path;
   const { user, phase } = useSession();
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [message, setMessage] = useState("");
   const [closing, setClosing] = useState(false);
   useEffect(() => {
-    void session.restore();
-  }, []);
+    if (!publicPage) void session.restore();
+  }, [publicPage]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -42,11 +45,13 @@ export default function App() {
     }
   }, [theme]);
   const legal =
-    path === "/privacidad"
+    currentPath === "/privacidad"
       ? "policy"
-      : path === "/autorizacion"
-        ? "authorization"
-        : null;
+      : currentPath === "/soporte"
+        ? "support"
+        : currentPath === "/autorizacion"
+          ? "authorization"
+          : null;
   const onExit = (notice: string) => {
     setMessage(notice);
     window.location.hash = "/ingresar";
@@ -77,7 +82,7 @@ export default function App() {
       </a>
       <header className="topbar">
         <div className="topbar-inner">
-          <a className="brand" href="#/">
+          <a className="brand" href="/#/">
             <span className="brand-mark" aria-hidden="true">
               ▰
             </span>
@@ -177,12 +182,10 @@ export default function App() {
           <Passenger theme={theme} />
         )}
       </Suspense>
-      {!legal && (
-        <footer className="site-footer container">
-          <span>{t.brand}</span>
-          <LegalLinks />
-        </footer>
-      )}
+      <footer className="site-footer container">
+        <span>{t.brand}</span>
+        <LegalLinks support />
+      </footer>
     </>
   );
 }

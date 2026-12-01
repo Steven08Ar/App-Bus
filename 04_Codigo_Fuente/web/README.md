@@ -12,7 +12,7 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-La web escucha en `http://localhost:5173`. Para la integración local, configura el backend con `PORT=3001`, PostgreSQL/PostGIS en `127.0.0.1:5441` y `CORS_ORIGINS=http://localhost:5173`. Sigue el [README del backend](../backend/README.md) para migrar y sembrar el primer administrador. Para datos ficticios y movimiento de buses, usa `npm run sembrar` y `npm run sembrar -- --simular --modo ws` desde el simulador con su URL apuntando al puerto 3001 y credenciales de prueba en el entorno.
+La web escucha en `http://localhost:5180`. Para la integración local, configura el backend con `PORT=3001`, PostgreSQL/PostGIS en `127.0.0.1:5441` y `CORS_ORIGINS=http://localhost:5180`. Sigue el [README del backend](../backend/README.md) para migrar y sembrar el primer administrador. Para datos ficticios y movimiento de buses, usa `npm run sembrar` y `npm run sembrar -- --simular --modo ws` desde el simulador con su URL apuntando al puerto 3001 y credenciales de prueba en el entorno.
 
 | Variable de compilación | Uso |
 | --- | --- |
@@ -20,13 +20,15 @@ La web escucha en `http://localhost:5173`. Para la integración local, configura
 | `VITE_MAP_STYLE_URL` | Origen del estilo propio. `{theme}` se reemplaza por `claro` u `oscuro`. |
 | `VITE_TELEMETRY_STALE_SECONDS` | Umbral de antigüedad en segundos para posiciones recibidas por WebSocket. Debe coincidir con `TELEMETRY_STALE_SECONDS` en la API. |
 
-Los borradores en `src/legal` son copias literales de los documentos legales del repositorio. El registro obtiene la versión vigente de `GET /api/v1/privacy/policy-version` y el perfil recibe esa versión en `GET /api/v1/me/consents`. Al publicar una nueva versión, coordina el texto incluido en cada cliente con `PRIVACY_POLICY_VERSION` en la API. La casilla de registro empieza desmarcada.
+Los borradores en `src/legal` son copias literales de los documentos legales del repositorio. El registro obtiene la versión vigente de `GET /api/v1/privacy/policy-version` y el perfil recibe esa versión en `GET /api/v1/me/consents`. En el perfil de operador, el formulario de ubicación usa `busLocationConsentVersion` cuando lo publica la API. Al publicar una nueva versión, coordina el texto incluido en cada cliente con las versiones configuradas en la API. Las casillas de aceptación empiezan desmarcadas.
 
 ## Mapa
 
 MapLibre GL JS registra el protocolo oficial `pmtiles://`. El estilo local de desarrollo se busca en `http://localhost:8080/estilos/claro.json` u `oscuro.json`. Cuando el estilo falta, el mapa dibuja rutas, paradas y buses sobre un fondo neutro. Las solicitudes de recursos del mapa se restringen al origen del estilo configurado. Sirve el estilo, teselas, fuentes y sprites desde ese origen, con CORS y solicitudes de rango para PMTiles. La atribución visible enlaza a OpenStreetMap. [Integración oficial de PMTiles](https://docs.protomaps.com/pmtiles/maplibre) · [Licencia de PMTiles](https://github.com/protomaps/PMTiles/blob/main/LICENSE) · [Atribución y licencia ODbL](https://www.openstreetmap.org/copyright)
 
 La vista en vivo se suscribe a una ruta a la vez. Usa una consulta REST inicial, el WebSocket para novedades y consultas periódicas para reconciliar el estado. Los editores de paradas y rutas ofrecen coordenadas como alternativa al clic en el mapa.
+
+El mapa de pasajeros y la sección Seguimiento del panel resaltan el tramo activo y animan la posición sobre el trazado. El seguimiento de cámara se cancela al mover el mapa. La preferencia de reducir movimiento desactiva el pulso y las flechas y aplica cada posición al instante. Si la API omite el progreso de las paradas o del bus, la web proyecta esas coordenadas sobre la ruta.
 
 ## Sesión y seguridad
 
@@ -54,7 +56,7 @@ npm test
 
 ### Pruebas en navegador
 
-La suite usa Chromium, el backend en `localhost:3001`, la web en `localhost:5173` y PostGIS en `5441`. Usa una base desechable y los datos ficticios del simulador. Configura `CORS_ORIGINS=http://localhost:5173` en el backend. Configura `VITE_API_ORIGIN=http://localhost:3001` y `VITE_MAP_STYLE_URL=/mapa-de-pruebas/estilo.json` antes de iniciar Vite o compilar una vista previa para verificar el mapa neutro con sus capas en vivo.
+La suite usa Chromium, el backend en `localhost:3001`, la web en `localhost:5180` y PostGIS en `5441`. Usa una base desechable y los datos ficticios del simulador. Configura `CORS_ORIGINS=http://localhost:5180` en el backend. Configura `VITE_API_ORIGIN=http://localhost:3001` y `VITE_MAP_STYLE_URL=/mapa-de-pruebas/estilo.json` antes de iniciar Vite o compilar una vista previa para verificar el mapa neutro con sus capas en vivo.
 
 1. Migra la base y siembra un administrador. Exporta `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` desde tu archivo de entorno local ignorado.
 2. Ejecuta `npm run sembrar -- --url http://localhost:3001` en el simulador con `SEMBRAR_ADMIN_EMAIL` y `SEMBRAR_ADMIN_PASSWORD` del administrador ficticio. Asigna una clave de prueba común a los tres operadores en la base aislada. Exporta esa clave como `SEMBRAR_CLAVE_BUS` en el simulador y en la terminal que ejecute la suite.
@@ -69,7 +71,7 @@ npm run test:e2e
 
 Las capturas quedan en `test-results/`, excluido de git. La suite verifica el flujo de pasajeros, el panel, la espera del QR, el teclado, el foco y los hallazgos automáticos de contraste en claro y oscuro.
 
-Publica el directorio `dist/` con alojamiento estático. Las rutas usan el fragmento de URL y se pueden abrir directamente desde un enlace. El bundle del mapa se carga al abrirlo.
+Publica el directorio `dist/` con alojamiento estático. Sirve los índices de directorio para que `/privacidad` y `/soporte` sean URL públicas, con o sin redirección a la barra final. Las pantallas autenticadas usan el fragmento de URL. El bundle del mapa se carga al abrirlo.
 
 ## Dependencias verificadas con npm
 

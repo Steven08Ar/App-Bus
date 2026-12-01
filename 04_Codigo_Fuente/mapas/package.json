@@ -1,0 +1,16 @@
+{
+  "name": "app-bus-mapas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Generación de teselas PMTiles, estilos MapLibre y servidor local de mapas para App Bus",
+  "scripts": {
+    "generar": "node scripts/generar-mapa.mjs",
+    "descargar-assets": "node scripts/descargar-assets.mjs",
+    "servir": "node servidor/index.mjs"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.20.0",
+    "pmtiles": "^4.5.0"
+  }
+}

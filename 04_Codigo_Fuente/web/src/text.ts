@@ -32,6 +32,7 @@ export const t = {
   code: "Código",
   status: "Estado",
   policy: "Política de privacidad",
+  support: "Soporte",
   authorization: "Autorización de tratamiento de datos",
   draft: "Borrador",
   network:
@@ -65,6 +66,12 @@ export const t = {
     "Tu aceptación no corresponde a la versión vigente de la política (" +
     version +
     "). Revisa el documento antes de aceptarla.",
+  acceptLocationVersion: (version: string) =>
+    "Autorizo el uso de mi ubicación durante el turno, versión " +
+    version +
+    ".",
+  locationRequiresAcceptance: (version: string) =>
+    "Revisa la autorización de ubicación durante el turno (" + version + ").",
   skipContent: "Saltar al contenido",
   mainNavigation: "Navegación principal",
   signedOut: "Sesión cerrada.",

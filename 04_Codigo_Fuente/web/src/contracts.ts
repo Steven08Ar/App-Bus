@@ -92,6 +92,7 @@ export type Consent = {
 };
 export type PrivacyPolicyVersion = {
   currentPrivacyPolicyVersion: string;
+  busLocationConsentVersion?: string;
 };
 export type Consents = PrivacyPolicyVersion & {
   items: Consent[];

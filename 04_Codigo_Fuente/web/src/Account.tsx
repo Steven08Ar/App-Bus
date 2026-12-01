@@ -1,5 +1,10 @@
 import { useState } from "react";
-import type { Consents, User } from "./contracts";
+import type {
+  Consent,
+  Consents,
+  PrivacyPolicyVersion,
+  User,
+} from "./contracts";
 import { useQuery } from "./hooks";
 import { LegalLinks } from "./Legal";
 import { session } from "./session";
@@ -27,6 +32,50 @@ function downloadJson(value: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function AcceptConsent({
+  type,
+  version,
+  onSaved,
+}: {
+  type: Consent["consentType"];
+  version: string;
+  onSaved: () => void;
+}) {
+  const action = useAction();
+  const policy = type === "PRIVACY_POLICY";
+  return (
+    <>
+      <Notice>
+        {policy
+          ? t.policyRequiresAcceptance(version)
+          : t.locationRequiresAcceptance(version)}
+      </Notice>
+      <form
+        className="form-stack"
+        onSubmit={(event) => {
+          if (!formData(event).has("accept")) return;
+          void action.run(async () => {
+            await session.request("/me/consents", {
+              method: "POST",
+              body: { consentType: type, version },
+            });
+            onSaved();
+          }, t.consentSaved);
+        }}
+      >
+        <label className="check">
+          <input type="checkbox" name="accept" required />
+          {policy
+            ? t.acceptPolicyVersion(version)
+            : t.acceptLocationVersion(version)}
+        </label>
+        <ActionFeedback action={action} />
+        <button disabled={action.pending}>{t.recordConsent}</button>
+      </form>
+    </>
+  );
+}
+
 export default function Account({
   user,
   onExit,
@@ -35,19 +84,27 @@ export default function Account({
   onExit: (message: string) => void;
 }) {
   const profile = useAction();
-  const consentsAction = useAction();
   const privacy = useAction();
   const removal = useAction();
   const [revision, setRevision] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const consents = useQuery<Consents>("/me/consents", undefined, revision);
-  const version = consents.data?.currentPrivacyPolicyVersion;
-  const accepted = consents.data?.items.some(
-    (item) =>
-      item.consentType === "PRIVACY_POLICY" &&
-      item.version === version &&
-      !item.revokedAt,
+  const locationPolicy = useQuery<PrivacyPolicyVersion>(
+    user.role === "BUS" ? "/privacy/policy-version" : null,
+    undefined,
+    0,
+    false,
   );
+  const version = consents.data?.currentPrivacyPolicyVersion;
+  const busVersion = locationPolicy.data?.busLocationConsentVersion;
+  const accepted = (type: Consent["consentType"], current: string) =>
+    consents.data?.items.some(
+      (item) =>
+        item.consentType === type &&
+        item.version === current &&
+        !item.revokedAt,
+    );
+  const reloadConsents = () => setRevision((value) => value + 1);
 
   return (
     <main className="container account" id="contenido">
@@ -161,34 +218,24 @@ export default function Account({
             ) : (
               <p>{t.empty}</p>
             ))}
-          {version && !accepted && (
-            <>
-              <Notice>{t.policyRequiresAcceptance(version)}</Notice>
-              <form
-                className="form-stack"
-                onSubmit={(event) => {
-                  const data = formData(event);
-                  if (!data.has("accept")) return;
-                  void consentsAction.run(async () => {
-                    await session.request("/me/consents", {
-                      method: "POST",
-                      body: { consentType: "PRIVACY_POLICY", version },
-                    });
-                    setRevision((value) => value + 1);
-                  }, t.consentSaved);
-                }}
-              >
-                <label className="check">
-                  <input type="checkbox" name="accept" required />
-                  {t.acceptPolicyVersion(version)}
-                </label>
-                <ActionFeedback action={consentsAction} />
-                <button disabled={consentsAction.pending}>
-                  {t.recordConsent}
-                </button>
-              </form>
-            </>
+          {version && !accepted("PRIVACY_POLICY", version) && (
+            <AcceptConsent
+              key={"politica:" + version}
+              type="PRIVACY_POLICY"
+              version={version}
+              onSaved={reloadConsents}
+            />
           )}
+          {consents.data &&
+            busVersion &&
+            !accepted("BUS_LOCATION", busVersion) && (
+              <AcceptConsent
+                key={"ubicacion:" + busVersion}
+                type="BUS_LOCATION"
+                version={busVersion}
+                onSaved={reloadConsents}
+              />
+            )}
         </section>
         <section className="surface pane privacy-pane">
           <h2>{t.personalData}</h2>

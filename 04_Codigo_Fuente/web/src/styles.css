@@ -772,6 +772,15 @@ button.map-pin::after {
   padding: 1rem;
   border-radius: 10px;
 }
+.support-document {
+  margin-top: 1rem;
+}
+.support-document p {
+  margin-top: 0.65rem;
+}
+.support-document h2:not(:first-child) {
+  margin-top: 1.4rem;
+}
 .account-grid {
   display: grid;
   gap: 1rem;

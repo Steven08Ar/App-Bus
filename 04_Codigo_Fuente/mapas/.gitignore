@@ -1,0 +1,9 @@
+# Descargas y binarios pesados locales (no subir a git)
+descargas/
+datos/
+assets/
+*.jar
+*.pbf
+*.pmtiles
+*.mbtiles
+node_modules/

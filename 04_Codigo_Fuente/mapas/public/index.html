@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>App Bus · Visor de Mapa Propio (PMTiles + MapLibre)</title>
+    <link rel="stylesheet" href="/vendor/maplibre-gl/maplibre-gl.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      #mapa {
+        width: 100%;
+        height: 100%;
+      }
+      .panel {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        z-index: 10;
+        background: rgba(255, 255, 255, 0.94);
+        color: #1f2937;
+        padding: 12px 14px;
+        border-radius: 10px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+        max-width: 320px;
+        font-size: 13px;
+      }
+      .panel.oscuro {
+        background: rgba(17, 24, 39, 0.92);
+        color: #f3f4f6;
+        border: 1px solid #334155;
+      }
+      .panel h1 {
+        margin: 0 0 6px 0;
+        font-size: 15px;
+      }
+      .panel p {
+        margin: 0 0 10px 0;
+        font-size: 12px;
+        opacity: 0.85;
+      }
+      .controles {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      button {
+        cursor: pointer;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        padding: 6px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      button.activo {
+        background: #2563eb;
+        color: #ffffff;
+        border-color: #1d4ed8;
+      }
+      .leyenda {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        border-top: 1px solid rgba(148, 163, 184, 0.35);
+        padding-top: 8px;
+      }
+      .item-leyenda {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .linea {
+        width: 18px;
+        height: 4px;
+        border-radius: 2px;
+        display: inline-block;
+      }
+      .estado {
+        margin-top: 8px;
+        font-size: 11px;
+        opacity: 0.75;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="mapa"></div>
+    <div id="panel" class="panel">
+      <h1>App Bus · Mapa Propio</h1>
+      <p>Área metropolitana de Bucaramanga (PMTiles + MapLibre GL JS). Rutas y paradas ficticias de prueba.</p>
+      <div class="controles">
+        <button id="btn-claro" class="activo">Estilo Claro</button>
+        <button id="btn-oscuro">Estilo Oscuro</button>
+        <button id="btn-modo" title="Alterna entre protocolo pmtiles:// y teselas HTTP {z}/{x}/{y}">
+          Modo: PMTiles
+        </button>
+      </div>
+      <div class="leyenda">
+        <div class="item-leyenda">
+          <span class="linea" style="background: #2563eb"></span>
+          <span>R-FICT-01 · Circuito Norte</span>
+        </div>
+        <div class="item-leyenda">
+          <span class="linea" style="background: #059669"></span>
+          <span>R-FICT-02 · Corredor Sur</span>
+        </div>
+        <div class="item-leyenda">
+          <span class="linea" style="background: #d97706"></span>
+          <span>R-FICT-03 · Enlace Girón</span>
+        </div>
+      </div>
+      <div id="estado" class="estado">Cargando mapa...</div>
+    </div>
+
+    <script type="module">
+      import maplibregl from '/vendor/maplibre-gl/maplibre-gl.mjs';
+      import { Protocol } from '/vendor/pmtiles/index.js';
+
+      const protocol = new Protocol();
+      maplibregl.addProtocol('pmtiles', protocol.tile);
+
+      let temaActual = 'claro';
+      let modoZxy = false;
+
+      const RUTAS_SIMULADOR = [
+        { url: '/datos/ruta-norte.geojson', color: '#2563eb' },
+        { url: '/datos/ruta-floridablanca-piedecuesta.geojson', color: '#059669' },
+        { url: '/datos/ruta-giron.geojson', color: '#d97706' },
+      ];
+
+      let datosRutasCache = null;
+
+      async function cargarDatosSimulados() {
+        if (datosRutasCache) return datosRutasCache;
+        const colecciones = await Promise.all(
+          RUTAS_SIMULADOR.map(async (r) => {
+            const res = await fetch(r.url);
+            if (!res.ok) throw new Error(`No se pudo cargar ${r.url}`);
+            const geojson = await res.json();
+            geojson.features.forEach((f) => {
+              f.properties = { ...(f.properties ?? {}), color: r.color };
+            });
+            return geojson.features;
+          }),
+        );
+        datosRutasCache = {
+          type: 'FeatureCollection',
+          features: colecciones.flat(),
+        };
+        return datosRutasCache;
+      }
+
+      function urlEstilo() {
+        const sufijo = modoZxy ? '?modo=zxy' : '';
+        return `/estilos/${temaActual}.json${sufijo}`;
+      }
+
+      const mapa = new maplibregl.Map({
+        container: 'mapa',
+        style: urlEstilo(),
+        center: [-73.1227, 7.1193],
+        zoom: 12.2,
+      });
+
+      mapa.addControl(new maplibregl.NavigationControl(), 'top-right');
+      mapa.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+
+      async function agregarCapasSimuladas() {
+        const estadoEl = document.getElementById('estado');
+        try {
+          const data = await cargarDatosSimulados();
+          if (mapa.getSource('rutas-simuladas')) return;
+
+          mapa.addSource('rutas-simuladas', {
+            type: 'geojson',
+            data,
+          });
+
+          mapa.addLayer({
+            id: 'rutas-simuladas-linea',
+            type: 'line',
+            source: 'rutas-simuladas',
+            filter: ['==', ['get', 'tipo'], 'ruta'],
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': ['get', 'color'],
+              'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 15, 6],
+              'line-opacity': 0.9,
+            },
+          });
+
+          mapa.addLayer({
+            id: 'paradas-simuladas-circulo',
+            type: 'circle',
+            source: 'rutas-simuladas',
+            filter: ['==', ['get', 'tipo'], 'parada'],
+            paint: {
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 15, 7],
+              'circle-color': '#ffffff',
+              'circle-stroke-color': ['get', 'color'],
+              'circle-stroke-width': 2.5,
+            },
+          });
+
+          mapa.addLayer({
+            id: 'paradas-simuladas-etiqueta',
+            type: 'symbol',
+            source: 'rutas-simuladas',
+            filter: ['==', ['get', 'tipo'], 'parada'],
+            minzoom: 12.5,
+            layout: {
+              'text-field': ['get', 'nombre'],
+              'text-font': ['Noto Sans Medium'],
+              'text-size': 11,
+              'text-offset': [0, 1.1],
+              'text-anchor': 'top',
+            },
+            paint: {
+              'text-color': temaActual === 'oscuro' ? '#f8fafc' : '#111827',
+              'text-halo-color': temaActual === 'oscuro' ? '#0f172a' : '#ffffff',
+              'text-halo-width': 1.5,
+            },
+          });
+
+          estadoEl.textContent = `Listo (${modoZxy ? 'teselas ZXY' : 'PMTiles Range'}) · ${temaActual}`;
+        } catch (err) {
+          estadoEl.textContent = `Error: ${err.message}`;
+        }
+      }
+
+      mapa.on('style.load', () => {
+        agregarCapasSimuladas();
+      });
+
+      mapa.on('click', 'paradas-simuladas-circulo', (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        const p = f.properties;
+        new maplibregl.Popup()
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${p.nombre}</strong><br/>Parada #${p.orden} (dato ficticio de prueba)`,
+          )
+          .addTo(mapa);
+      });
+
+      mapa.on('mouseenter', 'paradas-simuladas-circulo', () => {
+        mapa.getCanvas().style.cursor = 'pointer';
+      });
+      mapa.on('mouseleave', 'paradas-simuladas-circulo', () => {
+        mapa.getCanvas().style.cursor = '';
+      });
+
+      const btnClaro = document.getElementById('btn-claro');
+      const btnOscuro = document.getElementById('btn-oscuro');
+      const btnModo = document.getElementById('btn-modo');
+      const panel = document.getElementById('panel');
+
+      function actualizarEstilo() {
+        panel.classList.toggle('oscuro', temaActual === 'oscuro');
+        btnClaro.classList.toggle('activo', temaActual === 'claro');
+        btnOscuro.classList.toggle('activo', temaActual === 'oscuro');
+        btnModo.textContent = modoZxy ? 'Modo: ZXY' : 'Modo: PMTiles';
+        mapa.setStyle(urlEstilo());
+      }
+
+      btnClaro.addEventListener('click', () => {
+        temaActual = 'claro';
+        actualizarEstilo();
+      });
+
+      btnOscuro.addEventListener('click', () => {
+        temaActual = 'oscuro';
+        actualizarEstilo();
+      });
+
+      btnModo.addEventListener('click', () => {
+        modoZxy = !modoZxy;
+        actualizarEstilo();
+      });
+    </script>
+  </body>
+</html>

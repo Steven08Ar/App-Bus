@@ -166,3 +166,25 @@ datos** (correos `@ejemplo.invalid` con un sufijo aleatorio), porque todas compa
 - Límites de peticiones por endpoint; `TRUST_PROXY` detrás de un proxy inverso.
 - QR firmado con Ed25519; la clave privada se guarda cifrada (AES-256-GCM) y se borra al rotarla.
 - Modelo de amenazas completo en `07_Seguridad/SEGURIDAD.md`.
+
+## 13. Contenedores de desarrollo e Integración Continua (CI)
+
+### Contenedores (solo desarrollo local)
+Cada servicio cuenta con un `Dockerfile` multietapa ejecutado con usuario sin privilegios (`node` o `nginx` UID 101) y su `.dockerignore`:
+
+- **`04_Codigo_Fuente/backend/Dockerfile`:** Compila TypeScript en la etapa `builder`, instala dependencias de producción en `deps` y copia `dist/` + `drizzle/` al `runner`.
+- **`04_Codigo_Fuente/web/Dockerfile`:** Compila Vite con las variables `VITE_*` pasadas como `ARG` y sirve los estáticos con `nginx/nginx-unprivileged:alpine` en el puerto `8080` interno (`nginx.conf`).
+- **`04_Codigo_Fuente/mapas/Dockerfile`:** Descarga los glyphs/sprites con `scripts/descargar-assets.mjs` en el build; el archivo `amb.pmtiles` **no se empaqueta** en la imagen ni en git, sino que se monta en tiempo de ejecución desde `04_Codigo_Fuente/mapas/descargas` como volumen de solo lectura en `/app/descargas`.
+- **`04_Codigo_Fuente/simulador/Dockerfile`:** Compila el simulador CLI para el perfil opcional `simulador`.
+
+El `compose.yaml` de la raíz coordina `db` (`postgis/postgis:17-3.7-alpine` con healthcheck TCP `-h 127.0.0.1`), el contenedor efímero `migraciones` (`node dist/cli/migrate.js && node dist/cli/seed.js`), `backend`, `mapas` y `web`, parametrizados desde `.env.ejemplo`.
+
+### Flujos de GitHub Actions (`.github/workflows/`)
+Cada flujo se activa solo al cambiar archivos de su carpeta (`paths`), utiliza caché de dependencias y declara `permissions: contents: read`:
+
+- `backend.yml`: lint, build, pruebas unitarias y e2e contra servicio `postgis/postgis:17-3.7-alpine` usando secretos efímeros generados con `openssl rand` en cada corrida.
+- `web.yml`: lint, build y Vitest.
+- `simulador.yml`: compilación y pruebas Jest.
+- `mapas.yml`: comprobación de sintaxis (`node --check`) de los scripts/servidor y validación de los estilos JSON y atribución ODbL (sin generar `amb.pmtiles` en CI).
+- `android.yml`: `assembleDebug`, `testDebugUnitTest` y `lintDebug` con JDK 17 (`temurin`) y caché de Gradle.
+

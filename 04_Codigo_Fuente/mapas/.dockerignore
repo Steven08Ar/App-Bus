@@ -1,0 +1,12 @@
+node_modules
+descargas
+datos
+assets
+*.jar
+*.pbf
+*.pmtiles
+*.mbtiles
+.env
+.env.*
+*.log
+.git

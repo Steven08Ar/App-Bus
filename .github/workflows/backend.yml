@@ -1,0 +1,78 @@
+name: CI Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '04_Codigo_Fuente/backend/**'
+      - '.github/workflows/backend.yml'
+  pull_request:
+    paths:
+      - '04_Codigo_Fuente/backend/**'
+      - '.github/workflows/backend.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  calidad-y-pruebas:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 04_Codigo_Fuente/backend
+
+    services:
+      postgres:
+        image: postgis/postgis:17-3.7-alpine
+        env:
+          POSTGRES_USER: appbus_ci
+          POSTGRES_PASSWORD: appbus_ci_ephemeral
+          POSTGRES_DB: appbus_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U appbus_ci -d appbus_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v7
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 04_Codigo_Fuente/backend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Verificar lint
+        run: npm run lint
+
+      - name: Compilar proyecto
+        run: npm run build
+
+      - name: Ejecutar pruebas unitarias
+        run: npm test
+
+      - name: Generar secretos efímeros de prueba
+        run: |
+          {
+            echo "NODE_ENV=test"
+            echo "DATABASE_URL=postgresql://appbus_ci:appbus_ci_ephemeral@127.0.0.1:5432/appbus_ci"
+            echo "TEST_DATABASE_URL=postgresql://appbus_ci:appbus_ci_ephemeral@127.0.0.1:5432/appbus_ci"
+            echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
+            echo "PRIVACY_HMAC_SECRET=$(openssl rand -hex 32)"
+            echo "QR_KEY_ENCRYPTION_SECRET=$(openssl rand -hex 32)"
+            echo "PRIVACY_POLICY_VERSION=0.1.0-borrador"
+            echo "BUS_LOCATION_CONSENT_VERSION=0.1.0-borrador"
+          } >> "$GITHUB_ENV"
+
+      - name: Aplicar migraciones y ejecutar pruebas e2e
+        run: |
+          npm run db:migrate
+          npm run test:e2e

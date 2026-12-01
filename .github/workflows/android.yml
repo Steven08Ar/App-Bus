@@ -1,0 +1,41 @@
+name: CI Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '04_Codigo_Fuente/android/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - '04_Codigo_Fuente/android/**'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compilar-y-probar:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 04_Codigo_Fuente/android
+
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v7
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Dar permisos de ejecución a gradlew
+        run: chmod +x gradlew
+
+      - name: Compilar, probar y verificar lint
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --no-daemon

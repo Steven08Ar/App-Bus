@@ -1,0 +1,150 @@
+services:
+  db:
+    image: postgis/postgis:17-3.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-appbus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambia-esta-clave-local}
+      POSTGRES_DB: ${POSTGRES_DB:-appbus}
+    ports:
+      - '127.0.0.1:${DB_PORT:-5434}:5432'
+    volumes:
+      - pgdata_appbus:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-appbus} -d ${POSTGRES_DB:-appbus}',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migraciones:
+    build:
+      context: ./04_Codigo_Fuente/backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-appbus}:${POSTGRES_PASSWORD:-cambia-esta-clave-local}@db:5432/${POSTGRES_DB:-appbus}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@ejemplo.invalid}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-CambiaEstaClavePrueba123!}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Administrador Local}
+    command: ['sh', '-c', 'node dist/cli/migrate.js && node dist/cli/seed.js']
+    restart: 'no'
+
+  backend:
+    build:
+      context: ./04_Codigo_Fuente/backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migraciones:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-appbus}:${POSTGRES_PASSWORD:-cambia-esta-clave-local}@db:5432/${POSTGRES_DB:-appbus}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-cambia-este-secreto-largo-para-desarrollo-minimo-32-caracteres}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS:-30}
+      PRIVACY_POLICY_VERSION: ${PRIVACY_POLICY_VERSION:-0.1.0-borrador}
+      PRIVACY_HMAC_SECRET: ${PRIVACY_HMAC_SECRET:-cambia-este-secreto-hmac-falso-de-desarrollo-1234}
+      FEATURE_QR_BOARDING_ENABLED: ${FEATURE_QR_BOARDING_ENABLED:-true}
+      QR_KEY_ENCRYPTION_SECRET: ${QR_KEY_ENCRYPTION_SECRET:-cambia-este-secreto-de-cifrado-del-qr-de-desarrollo}
+      BUS_LOCATION_CONSENT_VERSION: ${BUS_LOCATION_CONSENT_VERSION:-0.1.0-borrador}
+      TELEMETRY_STALE_SECONDS: ${TELEMETRY_STALE_SECONDS:-120}
+      GEO_MIN_LAT: ${GEO_MIN_LAT:-6.85}
+      GEO_MAX_LAT: ${GEO_MAX_LAT:-7.35}
+      GEO_MIN_LNG: ${GEO_MIN_LNG:--73.35}
+      GEO_MAX_LNG: ${GEO_MAX_LNG:--72.95}
+    ports:
+      - '127.0.0.1:${API_PORT:-3000}:3000'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  mapas:
+    build:
+      context: ./04_Codigo_Fuente/mapas
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+    ports:
+      - '127.0.0.1:${MAPAS_PORT:-8080}:8080'
+    volumes:
+      - ./04_Codigo_Fuente/mapas/descargas:/app/descargas:ro
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: ./04_Codigo_Fuente/web
+      args:
+        VITE_API_ORIGIN: ${VITE_API_ORIGIN:-http://localhost:3000}
+        VITE_MAP_STYLE_URL: ${VITE_MAP_STYLE_URL:-http://localhost:8080/estilos/{theme}.json}
+        VITE_PRIVACY_POLICY_VERSION: ${VITE_PRIVACY_POLICY_VERSION:-0.1.0-borrador}
+        VITE_TELEMETRY_STALE_SECONDS: ${VITE_TELEMETRY_STALE_SECONDS:-120}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${WEB_PORT:-5173}:8080'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q --spider http://127.0.0.1:8080/ || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  simulador:
+    profiles: ['simulador']
+    build:
+      context: ./04_Codigo_Fuente/simulador
+    depends_on:
+      backend:
+        condition: service_healthy
+    command:
+      [
+        'node',
+        'dist/sembrar/index.js',
+        '--url',
+        'http://backend:3000',
+        '--ws-url',
+        'ws://backend:3000/ws',
+        '--email',
+        '${SEED_ADMIN_EMAIL:-admin@ejemplo.invalid}',
+        '--password',
+        '${SEED_ADMIN_PASSWORD:-CambiaEstaClavePrueba123!}',
+        '--simular',
+        '--modo',
+        'ws',
+        '--intervalo',
+        '3000',
+      ]
+
+volumes:
+  pgdata_appbus:

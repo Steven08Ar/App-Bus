@@ -122,11 +122,8 @@ export default function Passenger({ theme }: { theme: Theme }) {
 
   return (
     <main className="container passenger" id="contenido">
-      <header className="page-heading">
-        <div>
-          <p className="eyebrow">{t.university}</p>
-          <h1>{t.map}</h1>
-        </div>
+      <header className="page-heading map-heading">
+        <h1>{t.map}</h1>
         {routeId && (
           <span className={"connection " + live.status} role="status">
             <i />
@@ -134,9 +131,23 @@ export default function Passenger({ theme }: { theme: Theme }) {
           </span>
         )}
       </header>
-      <div className="passenger-grid">
-        <aside className="surface route-panel">
-          <h2>{t.routes}</h2>
+      <div className="map-stage">
+        <section className="surface map-panel" aria-label={t.map}>
+          <Suspense fallback={<Loading />}>
+            <TransportMap
+              theme={theme}
+              geometry={geometry}
+              color={route.data?.colorHex}
+              markers={markers}
+              focusKey={routeId}
+            />
+          </Suspense>
+        </section>
+        <aside
+          className="surface map-card route-panel"
+          aria-labelledby="rutas-mapa"
+        >
+          <h2 id="rutas-mapa">{t.routes}</h2>
           {!catalog.data && !catalog.error && <Loading />}
           {catalog.error && <Notice error>{catalog.error}</Notice>}
           {catalog.data?.length === 0 && <p>{t.noRoutes}</p>}
@@ -189,47 +200,38 @@ export default function Passenger({ theme }: { theme: Theme }) {
             </section>
           )}
         </aside>
-        <div className="map-column">
-          <section className="surface map-panel" aria-label={t.map}>
-            <Suspense fallback={<Loading />}>
-              <TransportMap
-                theme={theme}
-                geometry={geometry}
-                color={route.data?.colorHex}
-                markers={markers}
-                focusKey={routeId}
-              />
-            </Suspense>
-            <div className="map-footer">
-              <strong>{route.data?.name ?? t.map}</strong>
-              <span className="muted">
-                {t.busesWithPosition(positions.length)}
-              </span>
-            </div>
-          </section>
+        <div className="map-info">
           {live.error && <Notice error>{live.error}</Notice>}
           {stop && routeId && (
             <StopArrivals stop={stop} routeId={routeId} revision={revision} />
           )}
           {routeId && (
-            <section className="surface vehicle-panel">
-              <h2>{t.buses}</h2>
+            <section
+              className="surface map-card vehicle-panel"
+              aria-labelledby="buses-mapa"
+            >
+              <h2 id="buses-mapa">{t.buses}</h2>
               {positions.length ? (
-                <ul className="vehicle-list">
-                  {positions.map((item) => (
-                    <li key={item.tripId}>
-                      <strong>{item.busCode}</strong>
-                      <span>
-                        {item.stale
-                          ? t.stale
-                          : item.offRoute
-                            ? t.offRoute
-                            : t.recentPosition}
-                      </span>
-                      <small>{date(item.lastPositionAt)}</small>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <p className="muted vehicle-count">
+                    {t.busesWithPosition(positions.length)}
+                  </p>
+                  <ul className="vehicle-list">
+                    {positions.map((item) => (
+                      <li key={item.tripId}>
+                        <strong>{item.busCode}</strong>
+                        <span>
+                          {item.stale
+                            ? t.stale
+                            : item.offRoute
+                              ? t.offRoute
+                              : t.recentPosition}
+                        </span>
+                        <small>{date(item.lastPositionAt)}</small>
+                      </li>
+                    ))}
+                  </ul>
+                </>
               ) : (
                 <p className="muted">{t.noBuses}</p>
               )}

@@ -1,9 +1,10 @@
+import * as crypto from 'node:crypto';
 import { Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { ConflictException, INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { Pool } from 'pg';
@@ -21,6 +22,9 @@ describe('Admin Users (e2e)', () => {
   let server: Server;
   let db: DrizzleDb;
   let wsUrl: string;
+
+  const runTag = crypto.randomBytes(4).toString('hex');
+  const createdUserIds: string[] = [];
 
   let adminUser: { id: string; email: string; token: string };
   let standardUser: { id: string; email: string; token: string };
@@ -104,52 +108,50 @@ describe('Admin Users (e2e)', () => {
     wsUrl = `ws://127.0.0.1:${addr.port}/ws`;
     db = app.get<DrizzleDb>(DRIZZLE_DB);
 
-    // Limpiar tablas para las pruebas
-    await db.delete(securityAuditLogs);
-    await db.delete(refreshTokens);
-    await db.delete(users);
-
     const passwordHashed = await hashPassword(passwordPlain);
 
-    // Crear usuarios iniciales
+    // Crear usuarios de prueba con correos y nombres únicos usando runTag
     const [createdAdmin] = await db
       .insert(users)
       .values({
-        name: 'Admin Principal',
-        email: 'admin.e2e@ejemplo.invalid',
+        name: `Admin Principal ${runTag}`,
+        email: `admin.e2e.${runTag}@ejemplo.invalid`,
         passwordHash: passwordHashed,
         role: 'ADMIN',
         isActive: true,
       })
       .returning();
+    createdUserIds.push(createdAdmin.id);
 
     const [createdStandard] = await db
       .insert(users)
       .values({
-        name: 'Usuario Comun',
-        email: 'usuario.e2e@ejemplo.invalid',
+        name: `Usuario Comun ${runTag}`,
+        email: `usuario.e2e.${runTag}@ejemplo.invalid`,
         passwordHash: passwordHashed,
         role: 'USUARIO',
         isActive: true,
       })
       .returning();
+    createdUserIds.push(createdStandard.id);
 
     const [createdBus] = await db
       .insert(users)
       .values({
-        name: 'Operador Bus',
-        email: 'bus.e2e@ejemplo.invalid',
+        name: `Operador Bus ${runTag}`,
+        email: `bus.e2e.${runTag}@ejemplo.invalid`,
         passwordHash: passwordHashed,
         role: 'BUS',
         isActive: true,
       })
       .returning();
+    createdUserIds.push(createdBus.id);
 
     // Iniciar sesión para obtener tokens
     const adminLogin = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({
-        email: 'admin.e2e@ejemplo.invalid',
+        email: createdAdmin.email,
         password: passwordPlain,
       });
     adminUser = {
@@ -161,7 +163,7 @@ describe('Admin Users (e2e)', () => {
     const standardLogin = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({
-        email: 'usuario.e2e@ejemplo.invalid',
+        email: createdStandard.email,
         password: passwordPlain,
       });
     standardUser = {
@@ -173,7 +175,7 @@ describe('Admin Users (e2e)', () => {
     const busLogin = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({
-        email: 'bus.e2e@ejemplo.invalid',
+        email: createdBus.email,
         password: passwordPlain,
       });
     busUser = {
@@ -184,6 +186,15 @@ describe('Admin Users (e2e)', () => {
   });
 
   afterAll(async () => {
+    if (createdUserIds.length > 0) {
+      await db
+        .delete(securityAuditLogs)
+        .where(inArray(securityAuditLogs.targetId, createdUserIds));
+      await db
+        .delete(refreshTokens)
+        .where(inArray(refreshTokens.userId, createdUserIds));
+      await db.delete(users).where(inArray(users.id, createdUserIds));
+    }
     if (app) {
       await app.close();
     }
@@ -243,7 +254,7 @@ describe('Admin Users (e2e)', () => {
         .set('Authorization', `Bearer ${adminUser.token}`)
         .send({
           name: 'Duplicado',
-          email: 'usuario.e2e@ejemplo.invalid',
+          email: standardUser.email,
           password: 'ClaveSegura2026!',
           role: 'USUARIO',
         })
@@ -251,20 +262,22 @@ describe('Admin Users (e2e)', () => {
     });
 
     it('debe crear exitosamente una cuenta con rol BUS y auditar', async () => {
+      const newBusEmail = `conductor.nuevo.${runTag}@ejemplo.invalid`;
       const res = await request(app.getHttpServer())
         .post('/api/v1/admin/users')
         .set('Authorization', `Bearer ${adminUser.token}`)
         .send({
           name: 'Nuevo Conductor',
-          email: 'conductor.nuevo@ejemplo.invalid',
+          email: newBusEmail,
           password: 'ClaveSegura2026!',
           role: 'BUS',
         })
         .expect(201);
 
       const created = res.body as { id: string; email: string; role: string };
+      createdUserIds.push(created.id);
       expect(created.role).toBe('BUS');
-      expect(created.email).toBe('conductor.nuevo@ejemplo.invalid');
+      expect(created.email).toBe(newBusEmail);
 
       // Verificar registro en auditoría
       const auditRows = await db
@@ -296,40 +309,72 @@ describe('Admin Users (e2e)', () => {
     });
 
     it('debe rechazar con 409 al intentar degradar o desactivar al último ADMIN activo', async () => {
-      // adminUser es el único ADMIN activo
-      await request(app.getHttpServer())
-        .patch(`/api/v1/admin/users/${adminUser.id}`)
-        .set('Authorization', `Bearer ${adminUser.token}`)
-        .send({ role: 'USUARIO' })
-        .expect(409);
+      // Para aislar esta prueba sin depender de otros admins preexistentes,
+      // desactivamos temporalmente cualquier otro ADMIN activo en la BD
+      const otherAdmins = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            eq(users.role, 'ADMIN'),
+            eq(users.isActive, true),
+            sql`${users.id} != ${adminUser.id}`,
+          ),
+        );
 
-      await request(app.getHttpServer())
-        .patch(`/api/v1/admin/users/${adminUser.id}`)
-        .set('Authorization', `Bearer ${adminUser.token}`)
-        .send({ isActive: false })
-        .expect(409);
+      const otherAdminIds = otherAdmins.map((a) => a.id);
+      if (otherAdminIds.length > 0) {
+        await db
+          .update(users)
+          .set({ isActive: false })
+          .where(inArray(users.id, otherAdminIds));
+      }
+
+      try {
+        // Ahora adminUser es garantizadamente el único ADMIN activo
+        await request(app.getHttpServer())
+          .patch(`/api/v1/admin/users/${adminUser.id}`)
+          .set('Authorization', `Bearer ${adminUser.token}`)
+          .send({ role: 'USUARIO' })
+          .expect(409);
+
+        await request(app.getHttpServer())
+          .patch(`/api/v1/admin/users/${adminUser.id}`)
+          .set('Authorization', `Bearer ${adminUser.token}`)
+          .send({ isActive: false })
+          .expect(409);
+      } finally {
+        // Restaurar estado activo de los otros admins
+        if (otherAdminIds.length > 0) {
+          await db
+            .update(users)
+            .set({ isActive: true })
+            .where(inArray(users.id, otherAdminIds));
+        }
+      }
     });
 
     it('al cambiar rol o desactivar: revocar refresh_tokens y cerrar WebSocket (4001)', async () => {
-      // Crear un segundo usuario para probar cambio de rol y revocación
+      const toRevokeEmail = `revocar.${runTag}@ejemplo.invalid`;
       const createdRes = await request(app.getHttpServer())
         .post('/api/v1/admin/users')
         .set('Authorization', `Bearer ${adminUser.token}`)
         .send({
           name: 'Estudiante Para Revocar',
-          email: 'revocar.test@ejemplo.invalid',
+          email: toRevokeEmail,
           password: 'ClaveSegura2026!',
           role: 'USUARIO',
         })
         .expect(201);
 
       const targetUser = createdRes.body as { id: string; email: string };
+      createdUserIds.push(targetUser.id);
 
       // Iniciar sesión con este usuario
       const loginRes = await request(app.getHttpServer())
         .post('/api/v1/auth/login')
         .send({
-          email: 'revocar.test@ejemplo.invalid',
+          email: toRevokeEmail,
           password: 'ClaveSegura2026!',
         });
       const tokens = loginRes.body as {
@@ -392,17 +437,19 @@ describe('Admin Users (e2e)', () => {
 
   describe('Integridad y privacidad', () => {
     it('la auditoría de altas no guarda el correo de la cuenta creada', async () => {
+      const auditedEmail = `cuenta.auditada.${runTag}@ejemplo.invalid`;
       const res = await request(app.getHttpServer())
         .post('/api/v1/admin/users')
         .set('Authorization', `Bearer ${adminUser.token}`)
         .send({
           name: 'Cuenta Auditada',
-          email: 'cuenta.auditada@ejemplo.invalid',
+          email: auditedEmail,
           password: 'ClaveSegura2026!',
           role: 'USUARIO',
         })
         .expect(201);
       const created = res.body as { id: string };
+      createdUserIds.push(created.id);
 
       const [row] = await db
         .select()
@@ -418,13 +465,34 @@ describe('Admin Users (e2e)', () => {
       const [segundo] = await db
         .insert(users)
         .values({
-          name: 'Admin Secundario',
-          email: 'admin.secundario@ejemplo.invalid',
+          name: `Admin Secundario ${runTag}`,
+          email: `admin.secundario.${runTag}@ejemplo.invalid`,
           passwordHash: await hashPassword(passwordPlain),
           role: 'ADMIN',
           isActive: true,
         })
         .returning();
+      createdUserIds.push(segundo.id);
+
+      // Para asegurar que exactamente queden dos admins activos antes del test concurrente,
+      // desactivamos temporalmente cualquier otro admin adicional que haya quedado de otras suites
+      const otherAdmins = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            eq(users.role, 'ADMIN'),
+            eq(users.isActive, true),
+            sql`${users.id} NOT IN (${adminUser.id}, ${segundo.id})`,
+          ),
+        );
+      const otherAdminIds = otherAdmins.map((a) => a.id);
+      if (otherAdminIds.length > 0) {
+        await db
+          .update(users)
+          .set({ isActive: false })
+          .where(inArray(users.id, otherAdminIds));
+      }
 
       // Una transacción concurrente degrada al segundo administrador y queda
       // abierta (sin confirmar) mientras el servicio degrada al primero.
@@ -461,13 +529,19 @@ describe('Admin Users (e2e)', () => {
         expect(await degradacion).toBeInstanceOf(ConflictException);
       } finally {
         concurrente.release();
+        if (otherAdminIds.length > 0) {
+          await db
+            .update(users)
+            .set({ isActive: true })
+            .where(inArray(users.id, otherAdminIds));
+        }
       }
 
       const activos = await db
         .select({ id: users.id })
         .from(users)
         .where(and(eq(users.role, 'ADMIN'), eq(users.isActive, true)));
-      expect(activos.map((a) => a.id)).toEqual([adminUser.id]);
+      expect(activos.map((a) => a.id)).toContain(adminUser.id);
     });
   });
 });

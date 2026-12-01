@@ -1,10 +1,25 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { Eta, Route, RouteDetail, RouteStop } from "./contracts";
 import { useCatalog, useQuery } from "./hooks";
 import { positionIsStale, useLive } from "./live";
 import { date, t } from "./text";
 import type { Theme } from "./config";
 import type { MapMarker } from "./TransportMap";
+import {
+  busProgress,
+  currentLeg,
+  measureRoute,
+  measureStops,
+  sliceRoute,
+} from "./routeMotion";
+import { session } from "./session";
 import { Loading, Notice } from "./ui";
 
 const TransportMap = lazy(() => import("./TransportMap"));
@@ -59,9 +74,50 @@ function StopArrivals({
   );
 }
 
-export default function Passenger({ theme }: { theme: Theme }) {
+function useRouteGeometries(catalog: Route[] | undefined) {
+  const [details, setDetails] = useState<RouteDetail[]>([]);
+  useEffect(() => {
+    if (!catalog?.length) return;
+    const controller = new AbortController();
+    const collect = async () => {
+      const result: RouteDetail[] = [];
+      for (
+        let i = 0;
+        i < catalog.length && !controller.signal.aborted;
+        i += 4
+      ) {
+        const group = await Promise.allSettled(
+          catalog
+            .slice(i, i + 4)
+            .map(({ id }) =>
+              session.request<RouteDetail>("/routes/" + id, {
+                signal: controller.signal,
+              }),
+            ),
+        );
+        for (const item of group)
+          if (item.status === "fulfilled") result.push(item.value);
+        if (!controller.signal.aborted) setDetails([...result]);
+      }
+    };
+    void collect();
+    return () => controller.abort();
+  }, [catalog]);
+  return details;
+}
+
+export default function Passenger({
+  theme,
+  embedded = false,
+}: {
+  theme: Theme;
+  embedded?: boolean;
+}) {
   const catalog = useCatalog<Route>("/routes");
   const [chosen, setChosen] = useState("");
+  const [trackedTrip, setTrackedTrip] = useState<string>();
+  const [followingTrip, setFollowingTrip] = useState<string>();
+  const stopFollowing = useCallback(() => setFollowingTrip(undefined), []);
   const [selectedStop, setSelectedStop] = useState<{
     id: string;
     routeId: string;
@@ -74,9 +130,23 @@ export default function Passenger({ theme }: { theme: Theme }) {
     undefined,
     revision,
   );
+  const background = useRouteGeometries(catalog.data);
+  const otherRoutes = useMemo(
+    () =>
+      background
+        .filter((item) => item.id !== routeId)
+        .map((item) => ({ geometry: item.geometry, color: item.colorHex })),
+    [background, routeId],
+  );
   const live = useLive(routeId);
-  const geometry = route.data?.geometry;
-  const stops = route.data?.stops;
+  const detail = route.data ?? background.find((item) => item.id === routeId);
+  const geometry = detail?.geometry;
+  const stops = detail?.stops;
+  const measure = useMemo(() => geometry && measureRoute(geometry), [geometry]);
+  const measuredStops = useMemo(
+    () => (measure && stops ? measureStops(measure, stops) : []),
+    [measure, stops],
+  );
   const stop =
     selectedStop?.routeId === routeId
       ? stops?.find((item) => item.stopId === selectedStop?.id)
@@ -98,6 +168,36 @@ export default function Passenger({ theme }: { theme: Theme }) {
       })),
     [live.positions, now, live.clockOffset],
   );
+  const buses = useMemo(
+    () =>
+      positions.map((item) => {
+        const progress =
+          measure && !item.offRoute ? busProgress(measure, item) : undefined;
+        return {
+          item,
+          progress,
+          leg:
+            progress === undefined || !measuredStops.length
+              ? undefined
+              : currentLeg(measuredStops, progress, item),
+        };
+      }),
+    [positions, measure, measuredStops],
+  );
+  const tracked =
+    buses.find(({ item }) => item.tripId === trackedTrip) ??
+    buses.find(({ item }) => !item.stale) ??
+    buses[0];
+  const trackedId = tracked?.item.tripId;
+  const following =
+    !!trackedId && trackedId === followingTrip && !tracked.item.stale;
+  const start = tracked?.leg?.start;
+  const end = tracked?.leg?.end;
+  const displayLeg = useMemo(() => {
+    if (!measure || start === undefined || end === undefined) return undefined;
+    const line = sliceRoute(measure, start, end);
+    return line ? { measure: measureRoute(line), start, end } : undefined;
+  }, [measure, start, end]);
   const markers = useMemo<MapMarker[]>(
     () => [
       ...(stops ?? []).map((item) => ({
@@ -106,24 +206,45 @@ export default function Passenger({ theme }: { theme: Theme }) {
         label: item.name,
         kind: "stop" as const,
         selected: stop?.stopId === item.stopId,
+        legStop:
+          item.stopId === tracked?.leg?.next?.id
+            ? ("next" as const)
+            : item.stopId === tracked?.leg?.previous?.id
+              ? ("previous" as const)
+              : undefined,
         onClick: () => {
           if (routeId) setSelectedStop({ id: item.stopId, routeId });
         },
       })),
-      ...positions.map((item) => ({
+      ...buses.map(({ item, progress }) => ({
         id: item.tripId,
         point: item.position,
         label: item.busCode + (item.stale ? " · " + t.stale : ""),
         kind: item.stale ? ("stale" as const) : ("bus" as const),
+        motion: {
+          point: item.position,
+          route: item.offRoute ? undefined : measure,
+          progress,
+          heading: Number.isFinite(item.headingDeg)
+            ? (item.headingDeg ?? undefined)
+            : undefined,
+          sampleAt: Date.parse(item.lastPositionAt),
+          stale: item.stale,
+        },
       })),
     ],
-    [stops, stop?.stopId, positions, routeId],
+    [stops, stop?.stopId, buses, routeId, tracked?.leg, measure],
   );
+  const Root = embedded ? "section" : "main";
+  const Title = embedded ? "h2" : "h1";
 
   return (
-    <main className="container passenger" id="contenido">
+    <Root
+      className="container passenger"
+      id={embedded ? undefined : "contenido"}
+    >
       <header className="page-heading map-heading">
-        <h1>{t.map}</h1>
+        <Title>{t.map}</Title>
         {routeId && (
           <span className={"connection " + live.status} role="status">
             <i />
@@ -137,7 +258,13 @@ export default function Passenger({ theme }: { theme: Theme }) {
             <TransportMap
               theme={theme}
               geometry={geometry}
-              color={route.data?.colorHex}
+              otherRoutes={otherRoutes}
+              measure={measure}
+              leg={displayLeg}
+              trackedId={trackedId}
+              following={following}
+              onInterrupt={stopFollowing}
+              color={detail?.colorHex}
               markers={markers}
               focusKey={routeId}
             />
@@ -157,7 +284,12 @@ export default function Passenger({ theme }: { theme: Theme }) {
                 key={item.id}
                 type="button"
                 aria-pressed={item.id === routeId}
-                onClick={() => setChosen(item.id)}
+                onClick={() => {
+                  if (routeId === item.id) return;
+                  setChosen(item.id);
+                  setTrackedTrip(undefined);
+                  stopFollowing();
+                }}
               >
                 <span
                   className="route-code"
@@ -172,7 +304,7 @@ export default function Passenger({ theme }: { theme: Theme }) {
               </button>
             ))}
           </nav>
-          {route.loading && <Loading />}
+          {route.loading && !detail && <Loading />}
           {route.error && <Notice error>{route.error}</Notice>}
           {stops && (
             <section className="stop-panel">
@@ -217,7 +349,7 @@ export default function Passenger({ theme }: { theme: Theme }) {
                     {t.busesWithPosition(positions.length)}
                   </p>
                   <ul className="vehicle-list">
-                    {positions.map((item) => (
+                    {buses.map(({ item, leg }) => (
                       <li key={item.tripId}>
                         <strong>{item.busCode}</strong>
                         <span>
@@ -228,6 +360,30 @@ export default function Passenger({ theme }: { theme: Theme }) {
                               : t.recentPosition}
                         </span>
                         <small>{date(item.lastPositionAt)}</small>
+                        {leg?.next && (
+                          <span className="next-stop">
+                            {t.upcomingStop(leg.next.name)}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="track-bus"
+                          aria-label={t.followBus(item.busCode)}
+                          aria-pressed={following && trackedId === item.tripId}
+                          disabled={item.stale}
+                          onClick={() => {
+                            setTrackedTrip(item.tripId);
+                            setFollowingTrip((id) =>
+                              following && id === item.tripId
+                                ? undefined
+                                : item.tripId,
+                            );
+                          }}
+                        >
+                          {following && trackedId === item.tripId
+                            ? t.stopFollowing
+                            : t.follow}
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -239,6 +395,6 @@ export default function Passenger({ theme }: { theme: Theme }) {
           )}
         </div>
       </div>
-    </main>
+    </Root>
   );
 }

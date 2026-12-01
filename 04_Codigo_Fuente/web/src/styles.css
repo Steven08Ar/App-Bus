@@ -531,8 +531,79 @@ button.map-pin::after {
   box-shadow: 0 0 0 2px #103b68;
 }
 .map-pin.stale {
-  background: #79521c;
-  box-shadow: 0 0 0 2px #573707;
+  background: #606b78;
+  box-shadow: 0 0 0 2px #44505e;
+}
+.map-pin.leg-previous {
+  box-shadow: 0 0 0 3px #3676ac;
+}
+.map-pin.leg-next {
+  background: #1765a8;
+  box-shadow: 0 0 0 4px #6bc5ff;
+}
+.map-pin.leg-next::before {
+  position: absolute;
+  inset: -6px;
+  border: 2px solid #6bc5ff;
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+  animation: pulso-parada 1.8s ease-out infinite;
+}
+@keyframes pulso-parada {
+  from { transform: scale(0.9); opacity: 0.9; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+.bus-direction {
+  width: 0.86rem;
+  height: 0.96rem;
+  background: white;
+  clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%);
+}
+.route-direction {
+  pointer-events: none;
+}
+.route-direction span {
+  display: block;
+  width: 10px;
+  height: 10px;
+  background: #304d67;
+  opacity: 0.76;
+  clip-path: polygon(50% 0, 100% 85%, 78% 85%, 50% 40%, 22% 85%, 0 85%);
+}
+:root[data-theme="dark"] .route-direction span {
+  background: #cde7ff;
+}
+.vehicle-list .track-bus {
+  flex-basis: 100%;
+  text-align: start;
+}
+.track-bus[aria-pressed="true"] {
+  color: var(--brand);
+  border-color: var(--brand);
+  background: var(--tint);
+}
+.vehicle-list .next-stop {
+  flex-basis: 100%;
+}
+.admin-live .passenger {
+  width: 100%;
+  padding-top: 0;
+}
+.admin-live .passenger .map-stage {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.admin-live .passenger .map-stage > * {
+  grid-area: auto;
+  max-height: none;
+  margin: 0;
+}
+.admin-live .passenger .map-stage .transport-map {
+  height: clamp(300px, 54vh, 650px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-pin.leg-next::before { animation: none; }
 }
 .map-label {
   position: absolute;
@@ -567,6 +638,7 @@ button.map-pin::after {
   padding: 0.15rem 0.15rem 0.15rem 0.6rem;
 }
 .map-credit a {
+  order: -1;
   color: inherit;
   white-space: nowrap;
 }

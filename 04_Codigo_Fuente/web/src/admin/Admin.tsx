@@ -1,4 +1,5 @@
 import type { Theme } from "../config";
+import Passenger from "../Passenger";
 import { t } from "../text";
 import Buses from "./Buses";
 import { Routes, Stops } from "./CatalogMaps";
@@ -7,6 +8,7 @@ import Users from "./Users";
 
 const sections = [
   { id: "usuarios", title: t.users },
+  { id: "seguimiento", title: t.tracking },
   { id: "buses", title: t.buses },
   { id: "paradas", title: t.stops },
   { id: "rutas", title: t.routes },
@@ -43,6 +45,11 @@ export default function Admin({ path, theme }: { path: string; theme: Theme }) {
           </div>
         </header>
         {section.id === "usuarios" && <Users />}
+        {section.id === "seguimiento" && (
+          <div className="admin-live">
+            <Passenger theme={theme} embedded />
+          </div>
+        )}
         {section.id === "buses" && <Buses />}
         {section.id === "paradas" && <Stops theme={theme} />}
         {section.id === "rutas" && <Routes theme={theme} />}

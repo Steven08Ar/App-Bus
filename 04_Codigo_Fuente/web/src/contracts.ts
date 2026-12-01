@@ -46,9 +46,16 @@ export type Stop = {
 export type RouteStop = Pick<
   Stop,
   "code" | "name" | "addressHint" | "location"
-> & { stopId: string; sequence: number; estimatedOffsetSeconds: number };
+> & {
+  stopId: string;
+  sequence: number;
+  estimatedOffsetSeconds: number;
+  progress?: number;
+  distanceFromStartMeters?: number;
+};
 export type RouteDetail = Omit<Route, "stopsCount"> & {
   geometry: LineString;
+  geometrySource?: "ROUTED" | "MANUAL";
   stops: RouteStop[];
 };
 export type Position = {
@@ -64,6 +71,8 @@ export type Position = {
   offRoute: boolean;
   lastPositionAt: string;
   stale?: boolean;
+  previousStopId?: string | null;
+  nextStopId?: string | null;
 };
 export type Live = { serverTime: string; items: Position[] };
 export type Eta = {

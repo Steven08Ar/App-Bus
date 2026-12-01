@@ -20,4 +20,5 @@ rootProject.name = "AppBus"
 include(":core")
 // app-usuario: app de estudiantes y comunidad universitaria.
 include(":app-usuario")
-// app-bus (app del conductor) se añadirá aquí en una próxima entrega.
+// app-bus: app del conductor (perfil BUS).
+include(":app-bus")

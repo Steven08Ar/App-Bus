@@ -105,6 +105,8 @@ Licencias comprobadas en los repositorios oficiales y manifiestos `package.json`
 | **`pmtiles`** (librería JS/TS npm) | `4.5.0` | `BSD-3-Clause` | Protocolo PMTiles en web y lectura `{z}/{x}/{y}` en servidor local | Conservar aviso de copyright y condiciones `BSD-3-Clause` en redistribuciones. |
 | **`maplibre-gl`** (MapLibre GL JS npm) | `6.20.0` | `BSD-3-Clause` | Renderizado del mapa en web y visor de pruebas | Conservar aviso de copyright y condiciones `BSD-3-Clause` en redistribuciones. |
 | **MapLibre Native** (`maplibre/maplibre-native`) | Android `>= 11.7.0` / iOS `>= 6.10.0` | `BSD-2-Clause` | Renderizado del mapa en apps nativas Android e iOS | Conservar aviso de copyright y condiciones `BSD-2-Clause` en redistribuciones binarias o de código. |
+| **Bouncy Castle** (`org.bouncycastle:bcprov-jdk18on`) | `1.87` | Bouncy Castle Licence (tipo `MIT`) | Verificación sin conexión de la firma `Ed25519` del QR en la app Android del conductor | Conservar el aviso de copyright y el texto de la licencia en la app publicada (pantalla o archivo de avisos de terceros). |
+| **CameraX** (`androidx.camera:camera-*`) | `1.7.0` | `Apache-2.0` | Cámara para leer el QR en la app Android del conductor | Conservar aviso de copyright y texto `Apache-2.0` en redistribuciones. |
 
 ---
 

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="app_name">App Bus Conductor</string>
+
+    <!-- Generales -->
+    <string name="retry">Reintentar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="accept">Aceptar</string>
+    <string name="back">Volver</string>
+    <string name="logout">Cerrar sesión</string>
+    <string name="session_expired">La sesión caducó. Vuelve a iniciar sesión.</string>
+    <string name="draft_notice">BORRADOR: estos textos están pendientes de revisión legal.</string>
+    <string name="error_no_connection">Sin conexión con el servidor. Puedes seguir escaneando; los datos se enviarán al recuperar la señal.</string>
+    <string name="error_rate_limited">Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.</string>
+    <string name="error_unknown">Ocurrió un error inesperado.</string>
+    <string name="error_wrong_role">Esta app es solo para conductores. Usa la app App Bus para estudiantes.</string>
+    <string name="error_qr_disabled">El abordaje con QR está desactivado en el servidor.</string>
+
+    <!-- Inicio de sesión -->
+    <string name="login_title">App Bus · Conductor</string>
+    <string name="login_subtitle">Inicia sesión con la cuenta de conductor que te dio la administración.</string>
+    <string name="field_email">Correo electrónico</string>
+    <string name="field_password">Contraseña</string>
+    <string name="login_action">Iniciar sesión</string>
+    <string name="error_login_fields">Escribe un correo válido y la contraseña.</string>
+
+    <!-- Consentimiento de ubicación del bus -->
+    <string name="consent_title">Ubicación del bus</string>
+    <string name="consent_body">Mientras haya un viaje en curso, este teléfono enviará la posición del bus al servidor de App Bus para que los estudiantes vean dónde va. Solo se envía durante el viaje y se detiene al terminarlo; verás una notificación mientras tanto. No se envía tu nombre a los estudiantes.</string>
+    <string name="consent_version">Versión del consentimiento: %1$s</string>
+    <string name="consent_read_policy">Leer la política de privacidad</string>
+    <string name="consent_accept">Acepto</string>
+    <string name="consent_decline">No acepto</string>
+
+    <!-- Viaje -->
+    <string name="trip_title">Viaje</string>
+    <string name="trip_in_progress">Viaje en curso</string>
+    <string name="trip_bus_route">%1$s · Ruta %2$s</string>
+    <string name="trip_choose_bus">Elige el bus</string>
+    <string name="trip_choose_route">Elige la ruta</string>
+    <string name="trip_no_buses">No hay buses disponibles para ti en este momento.</string>
+    <string name="trip_no_routes">No hay rutas activas.</string>
+    <string name="trip_location_notice">Al iniciar el viaje se enviará la ubicación del bus hasta que lo termines.</string>
+    <string name="trip_start">Iniciar viaje</string>
+    <string name="trip_end">Terminar viaje</string>
+    <string name="trip_end_title">¿Terminar el viaje?</string>
+    <string name="trip_end_body">Se dejará de enviar la ubicación del bus. Los abordajes pendientes se seguirán sincronizando.</string>
+    <string name="trip_closed_remotely">El viaje se cerró desde la administración. Se dejó de enviar la ubicación.</string>
+    <string name="tracking_running">Enviando la ubicación del bus.</string>
+    <string name="tracking_offline">Sin señal: la ubicación se guarda y se enviará al reconectar.</string>
+    <string name="tracking_stopped">El envío de la ubicación está detenido.</string>
+    <plurals name="pending_positions">
+        <item quantity="one">%1$d posición por enviar</item>
+        <item quantity="many">%1$d posiciones por enviar</item>
+        <item quantity="other">%1$d posiciones por enviar</item>
+    </plurals>
+    <string name="keys_missing">No se han descargado las claves para verificar los QR. Conéctate a internet un momento.</string>
+
+    <!-- Abordajes -->
+    <string name="boardings_synced">Todos los abordajes están sincronizados.</string>
+    <plurals name="boardings_pending">
+        <item quantity="one">%1$d abordaje por sincronizar</item>
+        <item quantity="many">%1$d abordajes por sincronizar</item>
+        <item quantity="other">%1$d abordajes por sincronizar</item>
+    </plurals>
+    <string name="boardings_last_sync">Última sincronización: %1$d aceptados, %2$d rechazados por el servidor.</string>
+    <string name="boardings_sync_now">Sincronizar ahora</string>
+
+    <!-- Escáner -->
+    <string name="scan_action">Escanear QR</string>
+    <string name="scan_hint">Apunta al QR del estudiante</string>
+    <string name="scan_no_trip">Inicia un viaje para registrar abordajes</string>
+    <string name="scan_camera_description">Vista de la cámara para leer el código QR</string>
+    <string name="scan_valid">VÁLIDO</string>
+    <string name="scan_invalid">NO VÁLIDO</string>
+    <string name="reject_no_trip">No hay un viaje en curso</string>
+    <string name="reject_no_keys">Faltan las claves de verificación</string>
+    <string name="reject_format">No es un QR de App Bus</string>
+    <string name="reject_signature">Firma no válida</string>
+    <string name="reject_expired">QR vencido: pide que lo actualice</string>
+    <string name="reject_replay">Este QR ya se usó</string>
+    <string name="reject_already_boarded">Ya abordó en este viaje</string>
+
+    <!-- Permisos -->
+    <string name="perm_continue">Continuar</string>
+    <string name="perm_location_title">Permiso de ubicación</string>
+    <string name="perm_location_body">Para que los estudiantes vean el bus, la app necesita la ubicación precisa mientras el viaje esté en curso. Elige «Mientras se usa la app»: el envío sigue con la pantalla apagada gracias a la notificación del viaje.</string>
+    <string name="perm_location_denied">Sin el permiso de ubicación no se puede iniciar el viaje. Puedes concederlo en Ajustes › Aplicaciones › App Bus Conductor › Permisos.</string>
+    <string name="location_off">La ubicación del teléfono está desactivada. Actívala en los ajustes rápidos e inténtalo de nuevo.</string>
+    <string name="perm_notifications_title">Notificación del viaje</string>
+    <string name="perm_notifications_body">Mientras se envía la ubicación verás una notificación permanente, para que sepas en todo momento que está activa.</string>
+    <string name="perm_camera_title">Permiso de cámara</string>
+    <string name="perm_camera_body">La cámara se usa solo para leer el QR de los estudiantes. No se guardan fotos ni video.</string>
+
+    <!-- Notificación del servicio -->
+    <string name="notification_channel">Viaje en curso</string>
+    <string name="notification_title">Enviando la ubicación del bus</string>
+    <string name="notification_text">%1$s · Ruta %2$s</string>
+    <string name="notification_text_generic">Viaje en curso</string>
+</resources>

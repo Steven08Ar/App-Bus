@@ -62,7 +62,9 @@ describe('Código QR firmado (e2e)', () => {
       imports: [AppModule],
     }).compile();
     app = moduleRef.createNestApplication();
-    configureApp(app, app.get(ConfigService));
+    const config = app.get(ConfigService);
+    config.set('CORS_ORIGINS', 'http://localhost:5173');
+    configureApp(app, config);
     await app.init();
     db = app.get<DrizzleDb>(DRIZZLE_DB);
     keys = app.get(QrKeysService);
@@ -280,7 +282,12 @@ describe('Código QR firmado (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/qr/token')
       .set(auth(tokens.usuarioLimite ?? ''))
-      .expect(429);
+      .set('Origin', 'http://localhost:5173')
+      .expect(429)
+      .expect('Access-Control-Allow-Origin', 'http://localhost:5173')
+      .expect('Access-Control-Expose-Headers', 'Retry-After')
+      .expect('Retry-After', /^[1-9]\d*$/);
     expect((res.body as { statusCode: number }).statusCode).toBe(429);
+    expect(Number(res.header['retry-after'])).toBeLessThanOrEqual(60);
   });
 });

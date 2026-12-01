@@ -221,4 +221,5 @@ export class Session {
   }
 }
 
-export const session = new Session(new ApiClient(apiOrigin), browserStorage());
+export const publicApi = new ApiClient(apiOrigin);
+export const session = new Session(publicApi, browserStorage());

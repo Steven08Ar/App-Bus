@@ -7,18 +7,27 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import AuthPage from "./AuthPage";
-import { policyVersion } from "./config";
-import { session } from "./session";
+import { publicApi, session } from "./session";
 import { t } from "./text";
 
 afterEach(cleanup);
 
 it("requiere aceptar el borrador y envía exactamente la versión mostrada", async () => {
+  const policyVersion = "2026-versión-remota";
+  const policy = vi.spyOn(publicApi, "request").mockResolvedValue({
+    currentPrivacyPolicyVersion: policyVersion,
+  });
   const authenticate = vi
     .spyOn(session, "authenticate")
     .mockResolvedValue(undefined);
   render(<AuthPage registration />);
-  const accept = screen.getByRole<HTMLInputElement>("checkbox");
+  const accept = await screen.findByRole<HTMLInputElement>("checkbox", {
+    name: t.acceptPolicyVersion(policyVersion),
+  });
+  expect(policy).toHaveBeenCalledWith(
+    "/privacy/policy-version",
+    expect.any(Object),
+  );
   expect(accept.checked).toBe(false);
   expect(
     screen.getByRole("link", { name: /Política de privacidad.*borrador/ }),

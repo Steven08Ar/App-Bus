@@ -75,7 +75,10 @@ export class MeController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<UserConsentsListResponseDto> {
     const items = await this.authService.getConsents(user.userId);
-    return { items };
+    return {
+      currentPrivacyPolicyVersion: this.authService.getPrivacyPolicyVersion(),
+      items,
+    };
   }
 
   @Post('consents')

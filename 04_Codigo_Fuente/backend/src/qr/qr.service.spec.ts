@@ -82,8 +82,12 @@ describe('QrService', () => {
     await service.issueToken(user, t0 + 1000);
     await service.issueToken(user, t0 + 2000);
 
-    await expect(service.issueToken(user, t0 + 3000)).rejects.toMatchObject({
+    await expect(service.issueToken(user, t0 + 3100)).rejects.toMatchObject({
       status: 429,
+      retryAfterSeconds: 57,
+    });
+    await expect(service.issueToken(user, t0 + 59_999)).rejects.toMatchObject({
+      retryAfterSeconds: 1,
     });
     // Otro usuario no se ve afectado.
     await expect(

@@ -81,14 +81,12 @@ export function configureApp(
   const corsOrigins = parseCorsOrigins(
     configService.get<string>('CORS_ORIGINS'),
   );
-  if (corsOrigins.includes('*')) {
-    app.enableCors({ origin: '*', credentials: false });
-  } else {
-    app.enableCors({
-      origin: corsOrigins.length > 0 ? corsOrigins : false,
-      credentials: true,
-    });
-  }
+  const allowAnyOrigin = corsOrigins.includes('*');
+  app.enableCors({
+    origin: allowAnyOrigin ? '*' : corsOrigins.length > 0 ? corsOrigins : false,
+    credentials: !allowAnyOrigin,
+    exposedHeaders: ['Retry-After'],
+  });
 
   app.setGlobalPrefix('api/v1');
 

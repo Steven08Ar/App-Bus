@@ -211,6 +211,11 @@ export class EnvironmentVariables {
   @Min(1)
   THROTTLE_REFRESH_LIMIT = 10;
 
+  @Transform(toOptionalInt(30))
+  @IsInt()
+  @Min(1)
+  THROTTLE_POLICY_VERSION_LIMIT = 30;
+
   @IsOptional()
   @IsEmail()
   SEED_ADMIN_EMAIL?: string;

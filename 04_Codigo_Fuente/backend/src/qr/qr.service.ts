@@ -16,6 +16,15 @@ export interface IssuedQrToken {
 
 const RATE_WINDOW_MS = 60_000;
 
+export class QrRateLimitException extends HttpException {
+  constructor(readonly retryAfterSeconds: number) {
+    super(
+      'Límite de códigos QR por minuto excedido',
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
+}
+
 @Injectable()
 export class QrService {
   /**
@@ -73,9 +82,9 @@ export class QrService {
     );
     if (recent.length >= limit) {
       this.issuedAtByUser.set(userId, recent);
-      throw new HttpException(
-        'Límite de códigos QR por minuto excedido',
-        HttpStatus.TOO_MANY_REQUESTS,
+      const remainingMs = Math.min(...recent) + RATE_WINDOW_MS - now;
+      throw new QrRateLimitException(
+        Math.max(1, Math.ceil(remainingMs / 1000)),
       );
     }
     recent.push(now);

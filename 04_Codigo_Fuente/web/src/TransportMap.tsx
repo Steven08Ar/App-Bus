@@ -7,11 +7,13 @@ import type {
 } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { styleUrl, type Theme } from "./config";
 import type { LineString, Point } from "./contracts";
 import { t } from "./text";
 
 const protocol = new Protocol();
+maplibre.setWorkerUrl(workerUrl);
 maplibre.addProtocol("pmtiles", protocol.tile);
 const center: [number, number] = [-73.12, 7.115];
 const empty = { type: "FeatureCollection" as const, features: [] };
@@ -74,6 +76,7 @@ export default function TransportMap({
   const map = useRef<LibreMap | null>(null);
   const pinsById = useRef(new Map<string, Pin>());
   const [ready, setReady] = useState(0);
+  const styleLoaded = useRef(false);
   const [failed, setFailed] = useState(false);
   const [base, setBase] = useState(false);
   const fit = useRef<string | undefined>(undefined);
@@ -103,7 +106,10 @@ export default function TransportMap({
     }
     map.current = instance;
     const pins = pinsById.current;
-    const loaded = () => setReady((value) => value + 1);
+    const loaded = () => {
+      styleLoaded.current = true;
+      setReady((value) => value + 1);
+    };
     instance.on("style.load", loaded);
     instance.addControl(
       new maplibre.NavigationControl({ showCompass: false }),
@@ -117,6 +123,7 @@ export default function TransportMap({
       labels[index]?.setAttribute("title", value);
     });
     return () => {
+      styleLoaded.current = false;
       pins.forEach((pin) => pin.marker.remove());
       pins.clear();
       instance.off("style.load", loaded);
@@ -130,9 +137,13 @@ export default function TransportMap({
     if (!instance) return;
     const controller = new AbortController();
     setBase(false);
+    const replaceStyle = (style: StyleSpecification | string) => {
+      styleLoaded.current = false;
+      instance.setStyle(style, { diff: false });
+    };
     const fallback = () => {
       if (!controller.signal.aborted)
-        instance.setStyle(neutral(theme), { diff: false });
+        replaceStyle(neutral(theme));
     };
     if (!initialStyle.current) fallback();
     initialStyle.current = false;
@@ -156,7 +167,7 @@ export default function TransportMap({
         )
           throw new Error(t.mapUnavailable);
         if (!controller.signal.aborted) {
-          instance.setStyle(url.href, { diff: false });
+          replaceStyle(url.href);
           setBase(true);
         }
       })
@@ -166,7 +177,7 @@ export default function TransportMap({
 
   useEffect(() => {
     const instance = map.current;
-    if (!instance || !ready) return;
+    if (!instance || !styleLoaded.current) return;
     const data =
       geometry && geometry.coordinates.length > 1
         ? {
@@ -212,6 +223,7 @@ export default function TransportMap({
       let pin = pins.get(id);
       if (!pin) {
         const node = document.createElement(onClick ? "button" : "span");
+        node.classList.add("map-pin");
         if (node instanceof HTMLButtonElement) {
           node.type = "button";
           node.addEventListener("click", (event) => {
@@ -227,7 +239,9 @@ export default function TransportMap({
       }
       const { node, marker } = pin;
       pin.onClick = onClick;
-      node.className = "map-pin " + kind + (selected ? " selected" : "");
+      node.classList.remove("stop", "bus", "stale", "vertex");
+      node.classList.add(kind);
+      node.classList.toggle("selected", !!selected);
       node.title = title;
       node.setAttribute("aria-label", title);
       if (kind === "bus" || kind === "stale") node.textContent = "▰";

@@ -548,8 +548,7 @@ function SequenceEditor({
           {entries.map((row, index) => (
             <li key={row.key}>
               <label>
-                {t.stop}
-                {index + 1}
+                {`${t.stop} ${index + 1}`}
                 <select
                   required
                   value={row.stopId}

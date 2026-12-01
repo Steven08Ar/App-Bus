@@ -236,7 +236,12 @@ export class UserConsentDto {
   revokedAt!: Date | null;
 }
 
-export class UserConsentsListResponseDto {
+export class PrivacyPolicyVersionDto {
+  @ApiProperty({ type: String, example: '0.1.0-borrador', maxLength: 64 })
+  currentPrivacyPolicyVersion!: string;
+}
+
+export class UserConsentsListResponseDto extends PrivacyPolicyVersionDto {
   @ApiProperty({ type: () => [UserConsentDto] })
   items!: UserConsentDto[];
 }

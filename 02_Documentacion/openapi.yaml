@@ -194,6 +194,22 @@ paths:
       summary: Registra aceptación de consentimiento de privacidad o ubicación
       tags:
         - Perfil
+  /api/v1/privacy/policy-version:
+    get:
+      operationId: PrivacyPolicyController_currentVersion
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyPolicyVersionDto"
+        "429":
+          description: Límite de consultas por IP y minuto
+      summary: Consulta la versión vigente de la política antes del registro
+      tags:
+        - Privacidad
   /api/v1/admin/users:
     get:
       description: Permite paginar y filtrar por rol, estado activo y búsqueda libre
@@ -388,6 +404,12 @@ paths:
           description: Solo para el perfil Usuario activo
         "429":
           description: Límite de códigos por minuto
+          headers:
+            Retry-After:
+              description: Segundos de espera antes de volver a solicitar un código
+              schema:
+                type: integer
+                minimum: 1
         "503":
           description: Módulo QR deshabilitado o sin clave activa
       security:
@@ -1527,11 +1549,16 @@ components:
     UserConsentsListResponseDto:
       type: object
       properties:
+        currentPrivacyPolicyVersion:
+          type: string
+          example: 0.1.0-borrador
+          maxLength: 64
         items:
           type: array
           items:
             $ref: "#/components/schemas/UserConsentDto"
       required:
+        - currentPrivacyPolicyVersion
         - items
     CreateConsentDto:
       type: object
@@ -1547,6 +1574,15 @@ components:
       required:
         - consentType
         - version
+    PrivacyPolicyVersionDto:
+      type: object
+      properties:
+        currentPrivacyPolicyVersion:
+          type: string
+          example: 0.1.0-borrador
+          maxLength: 64
+      required:
+        - currentPrivacyPolicyVersion
     AdminUserItemDto:
       type: object
       properties:

@@ -203,7 +203,7 @@ export default function Passenger({ theme }: { theme: Theme }) {
             <div className="map-footer">
               <strong>{route.data?.name ?? t.map}</strong>
               <span className="muted">
-                {positions.length} buses con posición
+                {t.busesWithPosition(positions.length)}
               </span>
             </div>
           </section>

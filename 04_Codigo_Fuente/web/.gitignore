@@ -5,3 +5,6 @@ coverage/
 .env*
 !.env.example
 .db-password
+.browsers/
+test-results/
+playwright-report/

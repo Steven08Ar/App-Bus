@@ -82,6 +82,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
 | Grupo | Método y ruta | Roles permitidos |
 | --- | --- | --- |
 | Salud | `GET /api/v1/health` | Público |
+| Privacidad | `GET /api/v1/privacy/policy-version` | Público |
 | Auth | `POST /api/v1/auth/register` | Público (siempre crea `USUARIO`, exige `acceptedPrivacyVersion`) |
 | Auth | `POST /api/v1/auth/login` | Público |
 | Auth | `POST /api/v1/auth/refresh` | Público (con `refreshToken`) |
@@ -130,7 +131,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
   - `name`: `string`, 2 a 120 caracteres (espacios recortados).
   - `email`: `string`, correo válido, máx. 254 caracteres (normalizado a minúsculas).
   - `password`: `string`, 8 a 128 caracteres.
-  - `acceptedPrivacyVersion`: `string` obligatorio; debe coincidir exactamente con la variable de entorno vigente `PRIVACY_POLICY_VERSION`.
+  - `acceptedPrivacyVersion`: `string` obligatorio. Consulta la versión en `GET /api/v1/privacy/policy-version` antes de mostrar la aceptación. El valor debe coincidir con `PRIVACY_POLICY_VERSION`.
   ```json
   {
     "name": "Laura Ejemplo",
@@ -361,6 +362,14 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
 
 ---
 
+### 3.12 `GET /api/v1/privacy/policy-version`
+
+- **Rol:** público, sin token de acceso.
+- **Respuesta `200 OK`:** `{ "currentPrivacyPolicyVersion": "0.1.0-borrador" }`. Devuelve el valor de `PRIVACY_POLICY_VERSION` con `Cache-Control: no-store`.
+- **Límite:** 30 solicitudes por IP y minuto de forma predeterminada. Se puede ajustar con `THROTTLE_POLICY_VERSION_LIMIT`. Al superarlo devuelve `429`.
+
+---
+
 ## 4. Endpoints del perfil `USUARIO` (y consultas compartidas)
 
 > **Supuesto pendiente de confirmación (`#6`):** todos los endpoints de lectura de ubicación en vivo (`/buses/live`, `/stops/:stopId/eta` y canal `/ws`) requieren autenticación (`USUARIO` o `ADMIN`). Si el dueño decide permitir acceso público sin cuenta (Opción C de `#6`), se retirará `JwtAuthGuard` solo en las lecturas de rutas, paradas, vivo y ETA manteniendo el mismo esquema de respuesta.
@@ -526,6 +535,7 @@ Toda respuesta de error (`4xx` / `5xx`) respeta exactamente este esquema:
 - **Rol:** `USUARIO` (solo cuentas activas con rol `USUARIO`).
 - **Bandera de alcance (`#2`, decidido):** el QR entra en la v1 (`FEATURE_QR_BOARDING_ENABLED=true` por defecto); si se desactiva por entorno, responde `503`.
 - **Cuerpo:** vacío (`{}`).
+- **Al superar el límite de emisión:** la respuesta `429` incluye `Retry-After` en segundos enteros positivos. El origen web autorizado puede leerlo mediante `Access-Control-Expose-Headers`. Espera al menos ese plazo antes de volver a solicitar un código.
 - **Respuesta `201 Created`:**
   ```json
   {

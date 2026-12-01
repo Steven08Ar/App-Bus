@@ -15,13 +15,15 @@ Todavía no hay versiones publicadas. Lo construido hasta ahora:
 - **Llegada estimada** por parada con PostGIS y velocidad suavizada.
 - **Código QR firmado** (Ed25519) con claves públicas para verificar sin conexión y rotación de claves.
 - **Abordajes por QR:** el Bus sincroniza escaneos (en línea o sin conexión) con anti-repetición, un abordaje por estudiante y viaje e idempotencia; el Administrador consulta abordajes y viajes con datos mínimos y auditoría.
-- **Contrato del API completo:** los 46 endpoints de `02_Documentacion/API.md` están implementados.
+- **Versión de privacidad:** consulta pública con límite de peticiones y campo de versión vigente en `GET /me/consents`.
+- **Límite de emisión QR:** espera indicada mediante `Retry-After` y disponible para los clientes web por CORS.
 - **Privacidad:** exportar y eliminar los datos propios, solicitudes para el Administrador y retención automática.
 - **Seguridad:** revisión completa aplicada (Argon2id, HS256 fijado, caducidad del token en el WebSocket, límites de peticiones, `TRUST_PROXY`, límite de cuerpo, secretos de ejemplo prohibidos en producción y registros sin datos sensibles).
 
 ### Front
 - **App Android de usuarios** (`04_Codigo_Fuente/android`, Kotlin + Jetpack Compose): registro con aceptación de la política, mapa en vivo, llegada estimada, código QR, perfil, descarga y eliminación de datos. Sesión cifrada con el Android Keystore.
 - **Web** (`04_Codigo_Fuente/web`, React + Vite + TypeScript): área de pasajeros y panel de administración completo.
+- **Privacidad web:** el registro consulta la versión vigente y el perfil avisa cuando la aceptación requiere actualización.
 - **Mapa propio** (`04_Codigo_Fuente/mapas`): teselas PMTiles del área metropolitana generadas desde OpenStreetMap (≈5 MB), estilos claro y oscuro y servidor local. La app y la web lo usan y vuelven a un fondo neutro si no está disponible.
 - Pendiente: app del conductor (Android) y app de iOS.
 

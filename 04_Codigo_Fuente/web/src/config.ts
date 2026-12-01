@@ -1,8 +1,6 @@
 export const apiOrigin =
   import.meta.env.VITE_API_ORIGIN ||
   (import.meta.env.DEV ? "http://localhost:3001" : window.location.origin);
-export const policyVersion =
-  import.meta.env.VITE_PRIVACY_POLICY_VERSION || "0.1.0-borrador";
 export const staleAfterMs =
   (Number(import.meta.env.VITE_TELEMETRY_STALE_SECONDS) || 120) * 1000;
 export type Theme = "light" | "dark";

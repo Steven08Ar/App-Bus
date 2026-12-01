@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Post,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -19,7 +20,7 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -35,7 +36,7 @@ import {
   RotateQrKeyDto,
 } from './dto/qr.dto';
 import { QrKeysService } from './qr-keys.service';
-import { QrService } from './qr.service';
+import { QrRateLimitException, QrService } from './qr.service';
 
 function toMetadata(row: QrSigningKeyRecord): QrKeyMetadataDto {
   return {
@@ -67,14 +68,30 @@ export class QrController {
   @ApiCreatedResponse({ type: QrTokenResponseDto })
   @ApiUnauthorizedResponse({ description: 'No autorizado' })
   @ApiForbiddenResponse({ description: 'Solo para el perfil Usuario activo' })
-  @ApiTooManyRequestsResponse({ description: 'Límite de códigos por minuto' })
+  @ApiTooManyRequestsResponse({
+    description: 'Límite de códigos por minuto',
+    headers: {
+      'Retry-After': {
+        description: 'Segundos de espera antes de volver a solicitar un código',
+        schema: { type: 'integer', minimum: 1 },
+      },
+    },
+  })
   @ApiServiceUnavailableResponse({
     description: 'Módulo QR deshabilitado o sin clave activa',
   })
-  issueToken(
+  async issueToken(
     @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<QrTokenResponseDto> {
-    return this.qrService.issueToken(user);
+    try {
+      return await this.qrService.issueToken(user);
+    } catch (error) {
+      if (error instanceof QrRateLimitException) {
+        response.setHeader('Retry-After', error.retryAfterSeconds);
+      }
+      throw error;
+    }
   }
 
   @Get('public-keys')

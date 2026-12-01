@@ -13,7 +13,9 @@
 | **PostgreSQL** | `17.12` (comprobado en imagen `postgis/postgis:17-3.7-alpine`) | `PostgreSQL` | Producción y desarrollo (motor de BD) | Licencia permisiva tipo MIT/BSD: conservar el aviso de copyright y la licencia `PostgreSQL` en caso de redistribución de binarios o código fuente. |
 | **PostGIS** | `3.7.0` (comprobado en `/usr/local/share/postgresql/contrib/postgis-3.7/postgis.sql` y repositorio oficial) | `GPL-2.0-or-later` | Producción y desarrollo (extensión geoespacial en BD) | **⚠️ ALERTA (no permisiva / copyleft fuerte):** ejecutar consultas SQL desde el backend mediante el driver `pg` (`MIT`) no contagia la licencia al código del backend, pero cualquier modificación a PostGIS o redistribución del binario/imagen obliga a entregar el código correspondiente bajo `GPL-2.0-or-later`. *Verificar con asesoría legal si se distribuyen contenedores o instaladores a terceros.* |
 | **Imagen Docker `postgis/postgis`** | `postgis/postgis:17-3.7-alpine` (`04_Codigo_Fuente/backend/compose.yaml`) | Scripts de construcción `MIT` (`postgis/docker-postgis`); contenido mixto con `PostgreSQL`, `GPL-2.0-or-later` (`PostGIS`), `LGPL-2.1-or-later` (`geos 3.14.1`), `MIT` (`proj 9.8.1`, `gdal 3.13.3`) | Desarrollo, pruebas E2E y despliegue en contenedor | **⚠️ ALERTA (empaqueta componentes `GPL-2.0-or-later` y `LGPL-2.1-or-later`):** usarla como servicio interno en servidor propio no obliga a liberar el código del backend, pero redistribuir o publicar imágenes derivadas exige cumplir los avisos, código fuente u oferta escrita aplicables a `GPL-2.0-or-later` y `LGPL-2.1-or-later`. |
-| **Fuentes tipográficas e iconos** | Por incorporar | Por comprobar | Interfaz (web, Android, iOS) y mapa | Regla: no se incorporan fuentes, iconos ni imágenes de terceros sin comprobar y anotar su licencia en este archivo. |
+| **Fuentes tipográficas del mapa (`Noto Sans Regular/Medium/Italic` PBF)** | `protomaps/basemaps-assets` (`fonts/`) | `SIL OFL 1.1` (comprobado en `fonts/OFL.txt`) | Mapa propio (glyphs vectoriales) | Licencia libre para fuentes tipográficas: permite uso, modificación y redistribución embebida en la app o servidor de mapas; prohíbe vender las fuentes aisladas y exige conservar el aviso de licencia `OFL.txt`. |
+| **Iconos / sprites del mapa (`light` y `dark`)** | `protomaps/basemaps-assets` (`sprites/v4/`, derivados de `tangrams/icons`) | `MIT` (comprobado en `README.md` y `tangrams/icons`) | Mapa propio (iconografía de estilo) | Licencia permisiva: conservar aviso de copyright y licencia `MIT` en redistribuciones. |
+| **Fuentes tipográficas e iconos de interfaz (apps)** | Por incorporar | Por comprobar | Interfaz (web, Android, iOS) | Regla: no se incorporan fuentes, iconos ni imágenes de terceros sin comprobar y anotar su licencia en este archivo. |
 | **Código propio del proyecto (este repositorio)** | `App Bus` (`private: true`, `"license": "UNLICENSED"` en `package.json`) | **Por decidir** | Todo el repositorio | Pendiente de decisión del dueño: elegir una licencia (o mantenerlo propietario/sin licencia abierta) y crear el archivo `LICENSE` en la raíz si corresponde. |
 
 ---
@@ -91,7 +93,22 @@ Licencias comprobadas en los manifiestos `package.json` de cada dependencia inst
 
 ---
 
-## 4. Resumen de alertas y acciones previas a publicación
+## 4. Herramientas y librerías del Mapa Propio (`04_Codigo_Fuente/mapas/`)
+
+Licencias comprobadas en los repositorios oficiales y manifiestos `package.json` instalados en `04_Codigo_Fuente/mapas/`:
+
+| Componente / Paquete | Versión verificada | Licencia comprobada | Uso | Obligación |
+| --- | --- | --- | --- | --- |
+| **Planetiler** (`onthegomap/planetiler`) | `v0.10.2` (`planetiler.jar`) | `Apache-2.0` | Generación offline de teselas vectoriales en PMTiles | Conservar aviso de copyright y texto `Apache-2.0` si se redistribuye la herramienta; no afecta la licencia de las teselas generadas (que heredan `ODbL 1.0` de los datos OSM). |
+| **Esquema OpenMapTiles** (perfil por defecto de Planetiler) | `OpenMapTiles` | `CC-BY 4.0` | Estructura de capas de las teselas vectoriales | Exige atribución `"© OpenMapTiles"` en caso de redistribuir o reutilizar el esquema/teselas en productos públicos (*verificar junto con `ODbL 1.0`*). |
+| **Especificación PMTiles** (`protomaps/PMTiles`) | `v3` | Dominio público / `CC0` | Formato de archivo de teselas | Sin restricciones de copyright sobre la especificación del formato. |
+| **`pmtiles`** (librería JS/TS npm) | `4.5.0` | `BSD-3-Clause` | Protocolo PMTiles en web y lectura `{z}/{x}/{y}` en servidor local | Conservar aviso de copyright y condiciones `BSD-3-Clause` en redistribuciones. |
+| **`maplibre-gl`** (MapLibre GL JS npm) | `6.20.0` | `BSD-3-Clause` | Renderizado del mapa en web y visor de pruebas | Conservar aviso de copyright y condiciones `BSD-3-Clause` en redistribuciones. |
+| **MapLibre Native** (`maplibre/maplibre-native`) | Android `>= 11.7.0` / iOS `>= 6.10.0` | `BSD-2-Clause` | Renderizado del mapa en apps nativas Android e iOS | Conservar aviso de copyright y condiciones `BSD-2-Clause` en redistribuciones binarias o de código. |
+
+---
+
+## 5. Resumen de alertas y acciones previas a publicación
 
 1. **Alertas de licencias no permisivas detectadas (3):**
    - **OpenStreetMap (`ODbL 1.0`):** exige atribución visible en todas las interfaces cliente que muestren el mapa (`"© OpenStreetMap contributors"`) y cumplimiento de obligaciones `Share-Alike` sobre bases de datos derivadas si se publican recortes o datos derivados (*verificar con asesoría legal*).

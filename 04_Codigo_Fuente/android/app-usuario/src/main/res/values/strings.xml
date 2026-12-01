@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="app_name">App Bus</string>
+
+    <!-- Generales -->
+    <string name="retry">Reintentar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="back">Volver</string>
+    <string name="error_no_connection">Sin conexión con el servidor. Se muestra la última información conocida.</string>
+    <string name="error_rate_limited">Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.</string>
+    <string name="error_unknown">Ocurrió un error inesperado.</string>
+
+    <!-- Bienvenida y privacidad -->
+    <string name="welcome_title">Bienvenido a App Bus</string>
+    <string name="welcome_body">Sigue en tiempo real los buses universitarios del área metropolitana de Bucaramanga.</string>
+    <string name="privacy_title">Política de privacidad</string>
+    <string name="draft_notice">BORRADOR: estos textos están pendientes de revisión legal.</string>
+    <string name="privacy_read_full">Leer la política completa</string>
+    <string name="privacy_read_authorization">Leer la autorización de tratamiento de datos</string>
+    <string name="privacy_accept">He leído y acepto la política de privacidad y autorizo el tratamiento de mis datos (versión %1$s).</string>
+    <string name="privacy_must_accept">Debes aceptar la política de privacidad para crear la cuenta.</string>
+
+    <!-- Registro e inicio de sesión -->
+    <string name="register_title">Crear cuenta</string>
+    <string name="login_title">Iniciar sesión</string>
+    <string name="field_name">Nombre</string>
+    <string name="field_email">Correo electrónico</string>
+    <string name="field_password">Contraseña</string>
+    <string name="field_current_password">Contraseña actual</string>
+    <string name="field_new_password">Nueva contraseña</string>
+    <string name="error_name">Escribe tu nombre (2 a 120 caracteres).</string>
+    <string name="error_email">Escribe un correo válido.</string>
+    <string name="error_password">La contraseña debe tener entre 8 y 128 caracteres.</string>
+    <string name="action_register">Crear cuenta</string>
+    <string name="action_login">Entrar</string>
+    <string name="go_to_login">Ya tengo cuenta</string>
+    <string name="go_to_register">Crear una cuenta nueva</string>
+    <string name="session_expired">Tu sesión terminó. Inicia sesión de nuevo.</string>
+
+    <!-- Navegación -->
+    <string name="tab_map">Mapa</string>
+    <string name="tab_qr">Mi QR</string>
+    <string name="tab_profile">Perfil</string>
+
+    <!-- Mapa -->
+    <string name="map_description">Mapa con las rutas, las paradas y los buses en tiempo real</string>
+    <string name="map_attribution">© OpenStreetMap contributors</string>
+    <string name="map_live">En vivo</string>
+    <string name="map_offline">Sin tiempo real</string>
+    <plurals name="map_buses_count">
+        <item quantity="one">%1$d bus en servicio</item>
+        <item quantity="many">%1$d buses en servicio</item>
+        <item quantity="other">%1$d buses en servicio</item>
+    </plurals>
+    <string name="map_bus_stale">%1$s · posición desactualizada</string>
+    <string name="map_stops_hint">Toca una parada en el mapa o en la lista para ver cuándo llega el bus.</string>
+
+    <!-- Parada -->
+    <string name="stop_title">Parada</string>
+    <string name="stop_no_buses">No hay buses en camino a esta parada en este momento.</string>
+    <string name="stop_eta_minutes">Llega en %1$d min</string>
+    <string name="stop_eta_now">Llegando</string>
+    <string name="stop_method_schedule">Estimación por horario (sin posición reciente del bus)</string>
+    <string name="stop_method_off_route">El bus está fuera de la ruta; estimación por horario</string>
+    <string name="stop_method_live">Calculado con la posición actual del bus</string>
+
+    <!-- QR -->
+    <string name="qr_title">Mi código para abordar</string>
+    <string name="qr_instructions">Muestra este código al conductor al subir al bus. Se renueva solo y no sirve como captura de pantalla.</string>
+    <string name="qr_seconds_left">Se renueva en %1$d s</string>
+    <string name="qr_description">Código QR personal para abordar el bus</string>
+
+    <!-- Perfil -->
+    <string name="profile_title">Perfil</string>
+    <string name="profile_save_name">Guardar nombre</string>
+    <string name="profile_change_password">Cambiar contraseña</string>
+    <string name="profile_name_saved">Nombre actualizado.</string>
+    <string name="profile_password_changed">Contraseña cambiada. Se cerraron tus otras sesiones.</string>
+    <string name="profile_consents">Autorizaciones aceptadas</string>
+    <string name="profile_consent_item">%1$s · versión %2$s</string>
+    <string name="profile_consent_revoked">(revocada)</string>
+    <string name="profile_privacy">Privacidad</string>
+    <string name="profile_export">Descargar mis datos</string>
+    <string name="profile_export_saved">Tus datos se guardaron en el archivo elegido.</string>
+    <string name="profile_delete">Eliminar mi cuenta</string>
+    <string name="profile_delete_title">¿Eliminar tu cuenta?</string>
+    <string name="profile_delete_body">Esta acción no se puede deshacer. Tu cuenta se anonimiza, se desvinculan tus abordajes y se cierran todas tus sesiones. Escribe tu contraseña para confirmar.</string>
+    <string name="profile_delete_confirm">Eliminar definitivamente</string>
+    <string name="profile_deleted">Tu cuenta fue eliminada.</string>
+    <string name="profile_logout">Cerrar sesión</string>
+</resources>

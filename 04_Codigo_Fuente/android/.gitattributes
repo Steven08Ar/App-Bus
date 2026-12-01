@@ -1,0 +1,4 @@
+# Saltos de línea que deben conservarse en cualquier sistema.
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

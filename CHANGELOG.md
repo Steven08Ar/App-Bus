@@ -25,7 +25,12 @@ Todavía no hay versiones publicadas. Lo construido hasta ahora:
 - **Web** (`04_Codigo_Fuente/web`, React + Vite + TypeScript): área de pasajeros y panel de administración completo.
 - **Privacidad web:** el registro consulta la versión vigente y el perfil avisa cuando la aceptación requiere actualización.
 - **Mapa propio** (`04_Codigo_Fuente/mapas`): teselas PMTiles del área metropolitana generadas desde OpenStreetMap (≈5 MB), estilos claro y oscuro y servidor local. La app y la web lo usan y vuelven a un fondo neutro si no está disponible.
-- Pendiente: app del conductor (Android) y app de iOS.
+- **App Android del conductor** (`app-bus`): inicio de sesión del perfil Bus, consentimiento de ubicación, inicio y fin del viaje, envío de la ubicación en segundo plano con cola sin conexión y escáner del QR con verificación Ed25519 sin conexión (pantalla solo verde o roja, sin datos del estudiante) y sincronización idempotente de abordajes.
+- Pendiente: app de iOS.
+
+### Integración continua y contenedores
+- Flujos de GitHub Actions por área (backend con PostGIS, web, simulador, mapas y Android) con permisos mínimos.
+- Dockerfiles sin usuario root para backend, web, mapas y simulador, y `compose.yaml` en la raíz para levantar todo en local con un comando. Solo desarrollo: el alojamiento aún no está decidido.
 
 ### Simulador (`04_Codigo_Fuente/simulador`)
 - Datos inventados del área metropolitana, simulador por consola, HTTP y WebSocket, cliente de carga y carga de datos por el API.
@@ -34,7 +39,9 @@ Todavía no hay versiones publicadas. Lo construido hasta ahora:
 - Arquitectura, contrato del API, modelo de datos, modelo de amenazas, requerimientos con trazabilidad, plan de pruebas, manual técnico y borradores legales con sus pendientes (`08_Legal/PENDIENTES_LEGALES.md`).
 
 ### Calidad
-- 157 pruebas unitarias y 37 de punta a punta contra PostgreSQL + PostGIS real.
+- Backend: 158 pruebas unitarias y 38 de punta a punta contra PostgreSQL + PostGIS real.
+- Web: 12 pruebas unitarias y 7 en navegador real (Playwright) con revisión de accesibilidad (axe).
+- Android: 51 pruebas unitarias y una prueba de punta a punta de la app del conductor contra el backend real.
 - Prueba de carga (`06_Pruebas_QA/INFORME_RENDIMIENTO.md`): 500 clientes WebSocket simultáneos sin conexiones fallidas y latencia p99 de 37 ms.
 - Revisión de seguridad completa y 0 vulnerabilidades conocidas en las dependencias de producción.
 

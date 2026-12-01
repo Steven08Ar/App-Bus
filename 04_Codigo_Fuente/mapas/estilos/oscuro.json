@@ -2,7 +2,7 @@
   "version": 8,
   "name": "App Bus - Oscuro",
   "metadata": {
-    "description": "Estilo de navegación para seguir los buses universitarios del área metropolitana de Bucaramanga"
+    "description": "Estilo de mapa para seguir los buses universitarios del área metropolitana de Bucaramanga"
   },
   "center": [
     -73.1227,
@@ -23,7 +23,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#1c1f24"
+        "background-color": "#34405a"
       }
     },
     {
@@ -39,8 +39,8 @@
         "grass"
       ],
       "paint": {
-        "fill-color": "#1e2a22",
-        "fill-opacity": 0.6
+        "fill-color": "#35455c",
+        "fill-opacity": 0.7
       }
     },
     {
@@ -56,7 +56,7 @@
         "retail"
       ],
       "paint": {
-        "fill-color": "#2a2721"
+        "fill-color": "#3c4762"
       }
     },
     {
@@ -65,7 +65,7 @@
       "source": "openmaptiles",
       "source-layer": "park",
       "paint": {
-        "fill-color": "#203527"
+        "fill-color": "#0f6a57"
       }
     },
     {
@@ -74,7 +74,7 @@
       "source": "openmaptiles",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#1a2d42"
+        "fill-color": "#1b2a5c"
       }
     },
     {
@@ -82,9 +82,9 @@
       "type": "line",
       "source": "openmaptiles",
       "source-layer": "waterway",
-      "minzoom": 13,
+      "minzoom": 12,
       "paint": {
-        "line-color": "#1a2d42",
+        "line-color": "#1b2a5c",
         "line-width": [
           "interpolate",
           [
@@ -94,10 +94,10 @@
           [
             "zoom"
           ],
-          13,
+          12,
           0.8,
           17,
-          3
+          3.5
         ]
       }
     },
@@ -112,7 +112,7 @@
         "runway"
       ],
       "paint": {
-        "line-color": "#2a2e34",
+        "line-color": "#3f4b66",
         "line-width": [
           "interpolate",
           [
@@ -136,7 +136,7 @@
       "source-layer": "building",
       "minzoom": 15,
       "paint": {
-        "fill-color": "#24282e",
+        "fill-color": "#3b4863",
         "fill-opacity": [
           "interpolate",
           [
@@ -170,7 +170,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#1c1f24",
+        "line-color": "#34405a",
         "line-width": [
           "interpolate",
           [
@@ -181,7 +181,7 @@
             "zoom"
           ],
           13,
-          1.5,
+          1.6,
           17,
           11
         ]
@@ -204,7 +204,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#1c1f24",
+        "line-color": "#34405a",
         "line-width": [
           "interpolate",
           [
@@ -215,7 +215,7 @@
             "zoom"
           ],
           11,
-          1.8,
+          2,
           17,
           17
         ]
@@ -238,7 +238,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#1c1f24",
+        "line-color": "#34405a",
         "line-width": [
           "interpolate",
           [
@@ -249,9 +249,9 @@
             "zoom"
           ],
           11,
-          2.6,
+          3,
           17,
-          20
+          21
         ]
       }
     },
@@ -260,7 +260,7 @@
       "type": "line",
       "source": "openmaptiles",
       "source-layer": "transportation",
-      "minzoom": 12,
+      "minzoom": 11.5,
       "filter": [
         "in",
         "class",
@@ -273,7 +273,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#30353d",
+        "line-color": "#5d6b88",
         "line-width": [
           "interpolate",
           [
@@ -283,7 +283,7 @@
           [
             "zoom"
           ],
-          12,
+          11.5,
           0.5,
           17,
           9
@@ -306,7 +306,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#3b414b",
+        "line-color": "#7d8ba6",
         "line-width": [
           "interpolate",
           [
@@ -317,9 +317,9 @@
             "zoom"
           ],
           9,
-          0.8,
+          0.9,
           13,
-          2.4,
+          2.6,
           17,
           14
         ]
@@ -341,7 +341,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#4d5e78",
+        "line-color": "#9aa7bf",
         "line-width": [
           "interpolate",
           [
@@ -352,11 +352,11 @@
             "zoom"
           ],
           9,
-          1.2,
+          1.4,
           13,
-          3.2,
+          3.6,
           17,
-          16
+          17
         ]
       }
     },
@@ -388,7 +388,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Regular"
+          "Noto Sans Medium"
         ],
         "text-size": [
           "interpolate",
@@ -399,16 +399,18 @@
             "zoom"
           ],
           13,
-          10,
+          9.5,
           17,
-          13
+          12.5
         ],
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.06,
         "text-max-angle": 30
       },
       "paint": {
-        "text-color": "#98a1ad",
-        "text-halo-color": "#1c1f24",
-        "text-halo-width": 1.6
+        "text-color": "#c3cad8",
+        "text-halo-color": "#34405a",
+        "text-halo-width": 1.4
       }
     },
     {
@@ -416,7 +418,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "transportation_name",
-      "minzoom": 15,
+      "minzoom": 14.5,
       "filter": [
         "in",
         "class",
@@ -437,7 +439,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Regular"
+          "Noto Sans Medium"
         ],
         "text-size": [
           "interpolate",
@@ -447,17 +449,19 @@
           [
             "zoom"
           ],
-          15,
-          10,
+          14.5,
+          8.5,
           17,
-          12
+          11
         ],
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.06,
         "text-max-angle": 30
       },
       "paint": {
-        "text-color": "#98a1ad",
-        "text-halo-color": "#1c1f24",
-        "text-halo-width": 1.6
+        "text-color": "#c3cad8",
+        "text-halo-color": "#34405a",
+        "text-halo-width": 1.4
       }
     },
     {
@@ -487,12 +491,14 @@
           "Noto Sans Medium"
         ],
         "text-size": 11,
-        "text-max-width": 8
+        "text-max-width": 8,
+        "text-transform": "none",
+        "text-letter-spacing": 0
       },
       "paint": {
-        "text-color": "#6fbf86",
-        "text-halo-color": "#1c1f24",
-        "text-halo-width": 1.5
+        "text-color": "#6fdc9c",
+        "text-halo-color": "#34405a",
+        "text-halo-width": 1.4
       }
     },
     {
@@ -523,12 +529,14 @@
           "Noto Sans Medium"
         ],
         "text-size": 11,
-        "text-max-width": 8
+        "text-max-width": 8,
+        "text-transform": "none",
+        "text-letter-spacing": 0
       },
       "paint": {
-        "text-color": "#98a1ad",
-        "text-halo-color": "#1c1f24",
-        "text-halo-width": 1.5
+        "text-color": "#d9b08c",
+        "text-halo-color": "#34405a",
+        "text-halo-width": 1.4
       }
     },
     {
@@ -536,7 +544,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "place",
-      "minzoom": 14,
+      "minzoom": 13,
       "filter": [
         "in",
         "class",
@@ -557,7 +565,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Regular"
+          "Noto Sans Medium"
         ],
         "text-size": [
           "interpolate",
@@ -567,17 +575,19 @@
           [
             "zoom"
           ],
-          14,
+          13,
           10.5,
           17,
-          12.5
+          14
         ],
-        "text-max-width": 8
+        "text-max-width": 8,
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.1
       },
       "paint": {
-        "text-color": "#8a929d",
-        "text-halo-color": "#1c1f24",
-        "text-halo-width": 1.5
+        "text-color": "#e6e9f0",
+        "text-halo-color": "#34405a",
+        "text-halo-width": 1.4
       }
     },
     {
@@ -586,7 +596,7 @@
       "source": "openmaptiles",
       "source-layer": "place",
       "minzoom": 8,
-      "maxzoom": 14,
+      "maxzoom": 13.5,
       "filter": [
         "in",
         "class",
@@ -619,14 +629,16 @@
           9,
           12,
           13,
-          15
+          16
         ],
-        "text-max-width": 8
+        "text-max-width": 8,
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.12
       },
       "paint": {
-        "text-color": "#d6dae0",
-        "text-halo-color": "#1c1f24",
-        "text-halo-width": 1.5
+        "text-color": "#f2f4f8",
+        "text-halo-color": "#34405a",
+        "text-halo-width": 1.4
       }
     }
   ]

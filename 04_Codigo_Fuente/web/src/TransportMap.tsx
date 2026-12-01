@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
 import type {
   Map as LibreMap,
@@ -78,6 +78,9 @@ export default function TransportMap({
   const [ready, setReady] = useState(0);
   const styleLoaded = useRef(false);
   const [failed, setFailed] = useState(false);
+  // Atribución de OpenStreetMap (obligatoria por la ODbL) en un botón compacto que se despliega.
+  const [creditOpen, setCreditOpen] = useState(false);
+  const creditId = useId();
   const [base, setBase] = useState(false);
   const fit = useRef<string | undefined>(undefined);
   const initialTheme = useRef(theme);
@@ -284,14 +287,29 @@ export default function TransportMap({
       ) : (
         <span className="map-label">{base ? t.ownMap : t.neutralMap}</span>
       )}
-      <a
-        className="map-credit"
-        href="https://www.openstreetmap.org/copyright"
-        target="_blank"
-        rel="noreferrer"
-      >
-        {t.osmCredit}
-      </a>
+      <div className={"map-credit" + (creditOpen ? " open" : "")}>
+        {creditOpen && (
+          <a
+            id={creditId}
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t.osmCredit}
+          </a>
+        )}
+        <button
+          type="button"
+          className="map-credit-toggle"
+          aria-label={t.mapCredits}
+          title={t.mapCredits}
+          aria-expanded={creditOpen}
+          aria-controls={creditOpen ? creditId : undefined}
+          onClick={() => setCreditOpen((open) => !open)}
+        >
+          i
+        </button>
+      </div>
     </div>
   );
 }

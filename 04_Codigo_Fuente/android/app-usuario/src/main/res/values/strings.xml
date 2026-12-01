@@ -45,6 +45,7 @@
     <!-- Mapa -->
     <string name="map_description">Mapa con las rutas, las paradas y los buses en tiempo real</string>
     <string name="map_attribution">© OpenStreetMap contributors</string>
+    <string name="map_credits">Créditos del mapa</string>
     <string name="map_live">En vivo</string>
     <string name="map_offline">Sin tiempo real</string>
     <plurals name="map_buses_count">

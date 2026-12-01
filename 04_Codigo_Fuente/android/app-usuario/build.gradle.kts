@@ -28,8 +28,9 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:3002\"")
             buildConfigField("String", "MAP_STYLE_URL_CLARO", "\"http://10.0.2.2:8080/estilos/claro.json\"")
             buildConfigField("String", "MAP_STYLE_URL_OSCURO", "\"http://10.0.2.2:8080/estilos/oscuro.json\"")
-            // Mientras el mapa propio no exista, false dibuja un fondo neutro sin teselas.
-            buildConfigField("boolean", "MAP_STYLE_ENABLED", "false")
+            // Mapa propio servido por 04_Codigo_Fuente/mapas (npm run servir). Si no responde,
+            // la app usa un fondo neutro sin teselas de terceros.
+            buildConfigField("boolean", "MAP_STYLE_ENABLED", "true")
         }
         release {
             isMinifyEnabled = true

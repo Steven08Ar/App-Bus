@@ -19,6 +19,12 @@ Todavía no hay versiones publicadas. Lo construido hasta ahora:
 - **Privacidad:** exportar y eliminar los datos propios, solicitudes para el Administrador y retención automática.
 - **Seguridad:** revisión completa aplicada (Argon2id, HS256 fijado, caducidad del token en el WebSocket, límites de peticiones, `TRUST_PROXY`, límite de cuerpo, secretos de ejemplo prohibidos en producción y registros sin datos sensibles).
 
+### Front
+- **App Android de usuarios** (`04_Codigo_Fuente/android`, Kotlin + Jetpack Compose): registro con aceptación de la política, mapa en vivo, llegada estimada, código QR, perfil, descarga y eliminación de datos. Sesión cifrada con el Android Keystore.
+- **Web** (`04_Codigo_Fuente/web`, React + Vite + TypeScript): área de pasajeros y panel de administración completo.
+- **Mapa propio** (`04_Codigo_Fuente/mapas`): teselas PMTiles del área metropolitana generadas desde OpenStreetMap (≈5 MB), estilos claro y oscuro y servidor local. La app y la web lo usan y vuelven a un fondo neutro si no está disponible.
+- Pendiente: app del conductor (Android) y app de iOS.
+
 ### Simulador (`04_Codigo_Fuente/simulador`)
 - Datos inventados del área metropolitana, simulador por consola, HTTP y WebSocket, cliente de carga y carga de datos por el API.
 

@@ -41,8 +41,9 @@ La primera vez, Android Studio crea `local.properties` con la ruta del SDK (no s
 
 ## Mapa
 - El estilo es configurable por tipo de compilación (`MAP_STYLE_URL_CLARO`, `MAP_STYLE_URL_OSCURO`,
-  `MAP_STYLE_ENABLED`). Mientras el mapa propio no esté disponible, `MAP_STYLE_ENABLED=false` dibuja un fondo neutro
-  sin teselas de terceros, y encima las rutas, paradas y buses.
+  `MAP_STYLE_ENABLED`). En debug usa el mapa propio servido por `04_Codigo_Fuente/mapas` (`npm run servir`, puerto
+  8080). Si ese servidor no responde, o con `MAP_STYLE_ENABLED=false`, la app dibuja un fondo neutro sin teselas de
+  terceros, y encima las rutas, paradas y buses.
 - **PMTiles:** MapLibre Android admite fuentes PMTiles desde la versión 11.8.0 (la 13.8.0 que usa la app las
   soporta) con el esquema `pmtiles://` y una URL completa, por ejemplo `pmtiles://https://servidor/mapa.pmtiles`.
   Las fuentes PMTiles no admiten descargas sin conexión ni caché de MapLibre.

@@ -55,7 +55,7 @@ private fun neutralStyle(dark: Boolean): String =
 
 /**
  * Mapa MapLibre con rutas, paradas y buses dibujados sobre el estilo indicado.
- * Si [styleUrl] es null, usa un fondo neutro. La atribución de OpenStreetMap se muestra
+ * Si [styleUrl] es null o no se puede cargar, usa un fondo neutro. La atribución de OpenStreetMap se muestra
  * siempre, porque las rutas y paradas también derivan de esos datos.
  */
 @Composable
@@ -75,11 +75,14 @@ fun BusMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var cameraFitted by remember { mutableStateOf(false) }
+    // Si el servidor del mapa no responde, se vuelve al fondo neutro para no perder rutas y buses.
+    var styleFailed by remember { mutableStateOf(false) }
 
     val mapView = remember {
         MapLibre.getInstance(context)
         MapView(context).apply {
             onCreate(null)
+            addOnDidFailLoadingMapListener { styleFailed = true }
             getMapAsync { m ->
                 map = m
                 m.uiSettings.isAttributionEnabled = false
@@ -110,9 +113,9 @@ fun BusMap(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(map, styleUrl, darkTheme) {
+    LaunchedEffect(map, styleUrl, darkTheme, styleFailed) {
         val m = map ?: return@LaunchedEffect
-        val builder = if (styleUrl != null) Style.Builder().fromUri(styleUrl)
+        val builder = if (styleUrl != null && !styleFailed) Style.Builder().fromUri(styleUrl)
         else Style.Builder().fromJson(neutralStyle(darkTheme))
         m.setStyle(builder) { loaded ->
             addOverlayLayers(loaded)

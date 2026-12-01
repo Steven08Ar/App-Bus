@@ -5,18 +5,43 @@ Consumen el backend único según su contrato (`02_Documentacion/API.md`).
 
 | Módulo | Contenido |
 | --- | --- |
-| `core` | Cliente del API v1 (con renovación del token), sesión cifrada con el Android Keystore, WebSocket `/ws` y componente de mapa MapLibre |
-| `app-usuario` | App de estudiantes y comunidad universitaria |
-| `app-bus` | App del conductor (perfil BUS): viaje, envío de la ubicación y lectura del QR de abordaje |
+| `core` | Cliente del API v1 (con renovación del token), sesión cifrada con el Android Keystore, WebSocket `/ws` y cálculos sobre el trazado de la ruta (sin Android: se prueban en la JVM) |
+| `core-map` | Mapa MapLibre compartido con el seguimiento animado. Solo lo usan las apps que muestran mapa |
+| `app-usuario` | App de estudiantes y comunidad universitaria (usa `core-map`) |
+| `app-bus` | App del conductor (perfil BUS): viaje, envío de la ubicación y lectura del QR de abordaje (sin mapa: no carga MapLibre) |
+
+**Tamaño de los APK release:** al separar el mapa en `core-map`, el del conductor pasó de 53,5 MB a 3,4 MB (MapLibre trae
+unos 50 MB de librerías nativas para 4 arquitecturas). El de usuarios sigue en ~52 MB; publicar como App Bundle lo
+reduce por arquitectura.
 
 ## App de usuarios: pantallas
 - **Bienvenida, registro e inicio de sesión.** El registro exige aceptar la política de privacidad; los textos se
   empaquetan desde `08_Legal/` y se muestran como **borrador**.
-- **Mapa:** rutas, paradas y buses en tiempo real (WebSocket), con indicador de posición desactualizada, lista
-  accesible equivalente al mapa y atribución "© OpenStreetMap contributors".
+- **Mapa:** rutas, paradas y buses en tiempo real (WebSocket), con selector de ruta, indicador de posición
+  desactualizada, lista accesible con la próxima parada de cada bus y atribución de OpenStreetMap en un botón «i».
 - **Parada:** llegada estimada de cada bus y cómo se calculó (posición actual o horario).
 - **Mi QR:** código para abordar con cuenta regresiva y renovación automática; pantalla a máximo brillo.
 - **Perfil:** nombre, contraseña, autorizaciones aceptadas, descarga de mis datos (JSON) y eliminación de la cuenta.
+
+## Seguimiento animado (mapa de la app de usuarios)
+- **Ruta seleccionada:** completa y atenuada; las demás rutas, desvanecidas.
+- **Tramo actual del bus seguido** (parada anterior → siguiente), resaltado como un subrayado:
+  - borde claro u oscuro según el tema;
+  - la parte ya recorrida, tenue;
+  - la parte pendiente, del color de la ruta y más brillante.
+- **Flechas de sentido** que avanzan por la parte pendiente. Se separan según el zoom, así que se ven igual de densas.
+- **Movimiento del bus:** se desliza por la calle entre posiciones reales; interpola el progreso sobre el trazado,
+  en vez de cortar en línea recta. Gira según el rumbo de la calle, con un cono por delante, y queda gris y quieto si
+  su posición está desactualizada.
+- **Siguiente parada:** más grande y con un pulso suave.
+- **Seguir bus:** se activa con el botón o tocando el bus; la cámara lo acompaña y se suelta al mover el mapa.
+- **Reducir movimiento:** si la escala de animaciones del sistema es 0, no hay animaciones (saltos directos, flechas
+  quietas, halo fijo). TalkBack lee «BUS-01 · próxima parada: X» en la lista.
+- **Rendimiento:** un único bucle a ~30 cuadros por segundo solo cambia los datos de cinco fuentes GeoJSON y dos
+  propiedades; las capas se crean una vez por estilo.
+- **Datos del backend:** usa `progress` de las paradas y `previousStopId` / `nextStopId` del bus si el backend los
+  envía, y los comprueba contra el trazado. Si faltan, el teléfono proyecta el bus y las paradas sobre la geometría
+  (`core/route`).
 
 ## App del conductor (`app-bus`)
 - **Inicio de sesión solo para el perfil BUS.** Con otro rol se muestra un aviso y se cierra la sesión.
@@ -83,7 +108,13 @@ credenciales reales.
 ## Ejecutar contra el backend local
 - **Emulador:** en debug la app usa `http://10.0.2.2:3002` (el equipo anfitrión visto desde el emulador). Arranca el
   backend con `PORT=3002` o cambia `API_BASE_URL` en `app-usuario/build.gradle.kts`.
-- **Celular físico por USB:** `adb reverse tcp:3002 tcp:3002` y cambia `API_BASE_URL` a `http://localhost:3002`.
+- **Celular físico por USB:** con la depuración USB activada, redirige los puertos y compila apuntando a `localhost`,
+  sin editar código:
+  ```powershell
+  adb reverse tcp:3000 tcp:3000; adb reverse tcp:8080 tcp:8080
+  .\gradlew installDebug "-Pappbus.api=http://localhost:3000" "-Pappbus.mapas=http://localhost:8080"
+  ```
+  (`appbus.api` y `appbus.mapas` solo cambian la compilación debug; por defecto son las direcciones del emulador.)
 - El tráfico HTTP sin cifrar solo está permitido en debug y solo hacia `10.0.2.2` y `localhost`. En release, solo HTTPS.
 - Datos de prueba: `npm run sembrar` en `04_Codigo_Fuente/simulador` (con `--simular` para ver buses moviéndose).
 

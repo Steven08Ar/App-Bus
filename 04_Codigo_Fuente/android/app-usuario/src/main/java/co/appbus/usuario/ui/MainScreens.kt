@@ -17,6 +17,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +57,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.appbus.core.map.BusMap
+import co.appbus.usuario.domain.NextStops
+import co.appbus.core.map.systemAnimationsEnabled
+import co.appbus.core.map.MapRouteStop
 import co.appbus.core.map.MapBus
 import co.appbus.core.map.MapRoute
 import co.appbus.core.map.MapStop
@@ -69,18 +79,68 @@ fun MapScreen(onOpenStop: (String) -> Unit, modifier: Modifier = Modifier) {
     val vm = appViewModel { MapViewModel(it.api, it.socket) }
     val state by vm.state.collectAsStateWithLifecycle()
     val dark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val animate = remember { systemAnimationsEnabled(context) }
     val stops = remember(state.routes) {
         state.routes.flatMap { r -> r.stops.map { MapStop(it.stopId, it.name, it.location) } }.distinctBy { it.id }
     }
-    val buses = state.buses.values.map {
-        MapBus(it.tripId, it.busCode, it.position, LiveBuses.isStale(it, state.nowMs, BuildConfig.TELEMETRY_STALE_SECONDS))
+    val mapRoutes = remember(state.routes) {
+        state.routes.map { r ->
+            MapRoute(
+                id = r.id,
+                colorHex = r.colorHex,
+                coordinates = r.geometry.coordinates.map { co.appbus.core.api.LatLng(it[1], it[0]) },
+                stops = r.stops.sortedBy { it.sequence }.map { MapRouteStop(it.stopId, it.progress) },
+            )
+        }
     }
+    val nextStops = remember(state.routes) { NextStops(state.routes) }
+    val buses = state.buses.values.map {
+        MapBus(
+            id = it.tripId,
+            label = it.busCode,
+            position = it.position,
+            stale = LiveBuses.isStale(it, state.nowMs, BuildConfig.TELEMETRY_STALE_SECONDS),
+            routeId = it.routeId,
+            progressHint = it.progressHint,
+            headingDeg = it.headingDeg,
+            atMs = it.lastPositionAtMs,
+            previousStopId = it.previousStopId,
+            nextStopId = it.nextStopId,
+        )
+    }
+
+    // Ruta seleccionada: por defecto, la primera con un bus en vivo (o la primera de la lista).
+    var chosenRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedRouteId = chosenRoute?.takeIf { id -> state.routes.any { it.id == id } }
+        ?: buses.firstOrNull { !it.stale }?.routeId
+        ?: state.routes.firstOrNull()?.id
+    var followBusId by rememberSaveable { mutableStateOf<String?>(null) }
+    val trackedBus = buses.firstOrNull { it.id == followBusId && !it.stale }
+        ?: buses.firstOrNull { !it.stale && it.routeId == selectedRouteId }
 
     Column(modifier.fillMaxSize()) {
         ErrorBanner(state.error)
         if (state.error != null) {
             TextButton(onClick = vm::load, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text(stringResource(R.string.retry))
+            }
+        }
+        // Selector de ruta.
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+            items(state.routes, key = { it.id }) { route ->
+                FilterChip(
+                    selected = route.id == selectedRouteId,
+                    onClick = {
+                        chosenRoute = route.id
+                        if (buses.firstOrNull { it.id == followBusId }?.routeId != route.id) followBusId = null
+                    },
+                    label = { Text(route.code) },
+                )
             }
         }
         Box(Modifier.weight(1f)) {
@@ -91,9 +151,7 @@ fun MapScreen(onOpenStop: (String) -> Unit, modifier: Modifier = Modifier) {
                     null
                 },
                 darkTheme = dark,
-                routes = state.routes.map { r ->
-                    MapRoute(r.id, r.colorHex, r.geometry.coordinates.map { co.appbus.core.api.LatLng(it[1], it[0]) })
-                },
+                routes = mapRoutes,
                 stops = stops,
                 buses = buses,
                 onStopClick = onOpenStop,
@@ -101,15 +159,37 @@ fun MapScreen(onOpenStop: (String) -> Unit, modifier: Modifier = Modifier) {
                 attribution = stringResource(R.string.map_attribution),
                 attributionLabel = stringResource(R.string.map_credits),
                 modifier = Modifier.fillMaxSize(),
+                selectedRouteId = selectedRouteId,
+                followBusId = followBusId,
+                trackedBusId = trackedBus?.id,
+                onFollowCancelled = { followBusId = null },
+                onBusClick = { id ->
+                    followBusId = id
+                    buses.firstOrNull { it.id == id }?.routeId?.let { chosenRoute = it }
+                },
+                animate = animate,
             )
             AssistChip(
                 onClick = {},
                 label = { Text(stringResource(if (state.live) R.string.map_live else R.string.map_offline)) },
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             )
+            if (trackedBus != null) {
+                FilterChip(
+                    selected = followBusId == trackedBus.id,
+                    onClick = { followBusId = if (followBusId == trackedBus.id) null else trackedBus.id },
+                    label = {
+                        Text(
+                            if (followBusId == trackedBus.id) stringResource(R.string.map_following, trackedBus.label)
+                            else stringResource(R.string.map_follow_bus, trackedBus.label),
+                        )
+                    },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                )
+            }
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
-        // Lista accesible: lo mismo que el mapa, navegable con TalkBack.
+        // Lista accesible: lo mismo que el mapa, navegable con TalkBack, con la próxima parada de cada bus.
         LazyColumn(Modifier.fillMaxWidth().height(220.dp)) {
             item {
                 Text(
@@ -118,10 +198,22 @@ fun MapScreen(onOpenStop: (String) -> Unit, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            items(buses, key = { "bus-" + it.id }) { bus ->
+            items(buses.sortedBy { it.routeId != selectedRouteId }, key = { "bus-" + it.id }) { bus ->
+                val next = state.buses[bus.id]?.let(nextStops::forBus)
+                val text = when {
+                    bus.stale -> stringResource(R.string.map_bus_stale, bus.label)
+                    next != null -> stringResource(R.string.map_bus_next_stop, bus.label, next.name)
+                    else -> bus.label
+                }
                 Text(
-                    if (bus.stale) stringResource(R.string.map_bus_stale, bus.label) else bus.label,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    text,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !bus.stale) {
+                            followBusId = bus.id
+                            bus.routeId?.let { chosenRoute = it }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
             item {

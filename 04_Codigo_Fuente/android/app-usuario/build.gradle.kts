@@ -5,6 +5,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Direcciones del backend y del mapa en debug (se pueden cambiar con -Pappbus.api y -Pappbus.mapas).
+val debugApi = providers.gradleProperty("appbus.api").getOrElse("http://10.0.2.2:3002")
+val debugMapas = providers.gradleProperty("appbus.mapas").getOrElse("http://10.0.2.2:8080")
+
 android {
     namespace = "co.appbus.usuario"
     compileSdk = 36
@@ -24,10 +28,12 @@ android {
 
     buildTypes {
         debug {
-            // 10.0.2.2 es el equipo anfitrión visto desde el emulador de Android.
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:3002\"")
-            buildConfigField("String", "MAP_STYLE_URL_CLARO", "\"http://10.0.2.2:8080/estilos/claro.json\"")
-            buildConfigField("String", "MAP_STYLE_URL_OSCURO", "\"http://10.0.2.2:8080/estilos/oscuro.json\"")
+            // 10.0.2.2 es el equipo anfitrión visto desde el emulador de Android. En un celular por USB:
+            // ./gradlew assembleDebug -Pappbus.api=http://localhost:3000 -Pappbus.mapas=http://localhost:8080
+            // junto con adb reverse de esos puertos.
+            buildConfigField("String", "API_BASE_URL", "\"$debugApi\"")
+            buildConfigField("String", "MAP_STYLE_URL_CLARO", "\"$debugMapas/estilos/claro.json\"")
+            buildConfigField("String", "MAP_STYLE_URL_OSCURO", "\"$debugMapas/estilos/oscuro.json\"")
             // Mapa propio servido por 04_Codigo_Fuente/mapas (npm run servir). Si no responde,
             // la app usa un fondo neutro sin teselas de terceros.
             buildConfigField("boolean", "MAP_STYLE_ENABLED", "true")
@@ -83,7 +89,7 @@ val copiarTextosLegales by tasks.registering(Copy::class) {
 tasks.named("preBuild") { dependsOn(copiarTextosLegales) }
 
 dependencies {
-    implementation(project(":core"))
+    implementation(project(":core-map"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))

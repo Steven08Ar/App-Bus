@@ -1,0 +1,42 @@
+name: CI Simulador
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '04_Codigo_Fuente/simulador/**'
+      - '.github/workflows/simulador.yml'
+  pull_request:
+    paths:
+      - '04_Codigo_Fuente/simulador/**'
+      - '.github/workflows/simulador.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 04_Codigo_Fuente/simulador
+
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v7
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 04_Codigo_Fuente/simulador/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Compilar TypeScript
+        run: npm run build
+
+      - name: Ejecutar pruebas
+        run: npm test

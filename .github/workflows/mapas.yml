@@ -1,0 +1,59 @@
+name: CI Mapas
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '04_Codigo_Fuente/mapas/**'
+      - '.github/workflows/mapas.yml'
+  pull_request:
+    paths:
+      - '04_Codigo_Fuente/mapas/**'
+      - '.github/workflows/mapas.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  comprobaciones:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 04_Codigo_Fuente/mapas
+
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v7
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 04_Codigo_Fuente/mapas/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Comprobar sintaxis de scripts y servidor
+        run: |
+          node --check scripts/generar-mapa.mjs
+          node --check scripts/descargar-assets.mjs
+          node --check servidor/index.mjs
+
+      - name: Validar estilos MapLibre y atribución ODbL
+        run: |
+          node -e "
+          const fs = require('node:fs');
+          for (const archivo of ['estilos/claro.json', 'estilos/oscuro.json']) {
+            const estilo = JSON.parse(fs.readFileSync(archivo, 'utf8'));
+            const attr = estilo?.sources?.openmaptiles?.attribution ?? '';
+            if (!attr.includes('OpenStreetMap')) {
+              throw new Error(archivo + ' no contiene atribución OpenStreetMap');
+            }
+            if (!Array.isArray(estilo.layers) || estilo.layers.length === 0) {
+              throw new Error(archivo + ' no tiene capas definidas');
+            }
+            console.log('OK:', archivo, 'capas:', estilo.layers.length);
+          }
+          "

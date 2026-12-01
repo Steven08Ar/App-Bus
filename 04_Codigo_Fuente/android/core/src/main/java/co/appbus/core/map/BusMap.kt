@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -194,7 +195,7 @@ private fun addOverlayLayers(style: Style) {
         CircleLayer(LAYER_STOPS, SOURCE_STOPS).withProperties(
             PropertyFactory.circleRadius(7f),
             PropertyFactory.circleColor(AndroidColor.WHITE),
-            PropertyFactory.circleStrokeColor(AndroidColor.parseColor("#0F172A")),
+            PropertyFactory.circleStrokeColor("#0F172A".toColorInt()),
             PropertyFactory.circleStrokeWidth(2.5f),
         ),
     )
@@ -204,8 +205,8 @@ private fun addOverlayLayers(style: Style) {
             // Buses con posición desactualizada en gris.
             PropertyFactory.circleColor(
                 Expression.switchCase(
-                    Expression.get("stale"), Expression.color(AndroidColor.parseColor("#9CA3AF")),
-                    Expression.color(AndroidColor.parseColor("#DC2626")),
+                    Expression.get("stale"), Expression.color("#9CA3AF".toColorInt()),
+                    Expression.color("#DC2626".toColorInt()),
                 ),
             ),
             PropertyFactory.circleStrokeColor(AndroidColor.WHITE),

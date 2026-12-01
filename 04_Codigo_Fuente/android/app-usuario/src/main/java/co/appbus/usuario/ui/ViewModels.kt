@@ -230,13 +230,14 @@ data class QrState(
 class QrViewModel(
     private val api: AppBusApi,
     private val clock: () -> Long = System::currentTimeMillis,
+    autoTick: Boolean = true,
 ) : ViewModel() {
     private val _state = MutableStateFlow(QrState())
     val state: StateFlow<QrState> = _state.asStateFlow()
     private var waitUntilMs = 0L
 
     init {
-        viewModelScope.launch {
+        if (autoTick) viewModelScope.launch {
             while (isActive) {
                 tick()
                 delay(1_000)

@@ -57,7 +57,9 @@ fun ProfileScreen(onSignedOut: () -> Unit, snackbar: SnackbarHostState, modifier
         vm.exportHandled(saved)
     }
     LaunchedEffect(state.exportJson) { if (state.exportJson != null) saveExport.launch("mis-datos-app-bus.json") }
+    val deletedText = stringResource(R.string.profile_deleted)
     LaunchedEffect(state.accountDeleted, state.loggedOut) {
+        if (state.accountDeleted) snackbar.showSnackbar(deletedText)
         if (state.accountDeleted || state.loggedOut) onSignedOut()
     }
 

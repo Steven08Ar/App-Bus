@@ -1,8 +1,8 @@
 package co.appbus.usuario.ui
 
-import android.app.Activity
 import android.graphics.Bitmap
 import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -77,6 +78,11 @@ fun MapScreen(onOpenStop: (String) -> Unit, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize()) {
         ErrorBanner(state.error)
+        if (state.error != null) {
+            TextButton(onClick = vm::load, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(stringResource(R.string.retry))
+            }
+        }
         Box(Modifier.weight(1f)) {
             BusMap(
                 styleUrl = if (BuildConfig.MAP_STYLE_ENABLED) {
@@ -106,7 +112,7 @@ fun MapScreen(onOpenStop: (String) -> Unit, modifier: Modifier = Modifier) {
         LazyColumn(Modifier.fillMaxWidth().height(220.dp)) {
             item {
                 Text(
-                    stringResource(R.string.map_buses_count, buses.size),
+                    pluralStringResource(R.plurals.map_buses_count, buses.size, buses.size),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
@@ -217,7 +223,7 @@ fun qrBitmap(content: String, size: Int = 720): ImageBitmap {
 fun QrScreen(modifier: Modifier = Modifier) {
     val vm = appViewModel { QrViewModel(it.api) }
     val state by vm.state.collectAsStateWithLifecycle()
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
 
     // Pantalla al máximo brillo mientras se muestra el código, para facilitar el escaneo.
     DisposableEffect(activity) {

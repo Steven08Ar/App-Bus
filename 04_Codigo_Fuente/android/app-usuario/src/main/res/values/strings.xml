@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="app_name">App Bus</string>
 
     <!-- Generales -->
-    <string name="loading">Cargando…</string>
     <string name="retry">Reintentar</string>
     <string name="cancel">Cancelar</string>
-    <string name="save">Guardar</string>
     <string name="back">Volver</string>
     <string name="error_no_connection">Sin conexión con el servidor. Se muestra la última información conocida.</string>
     <string name="error_rate_limited">Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.</string>
@@ -49,9 +47,12 @@
     <string name="map_attribution">© OpenStreetMap contributors</string>
     <string name="map_live">En vivo</string>
     <string name="map_offline">Sin tiempo real</string>
-    <string name="map_buses_count">%1$d buses en servicio</string>
+    <plurals name="map_buses_count">
+        <item quantity="one">%1$d bus en servicio</item>
+        <item quantity="many">%1$d buses en servicio</item>
+        <item quantity="other">%1$d buses en servicio</item>
+    </plurals>
     <string name="map_bus_stale">%1$s · posición desactualizada</string>
-    <string name="map_routes_title">Rutas</string>
     <string name="map_stops_hint">Toca una parada en el mapa o en la lista para ver cuándo llega el bus.</string>
 
     <!-- Parada -->

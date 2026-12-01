@@ -41,6 +41,10 @@ class ConductorContainer(private val application: Application) {
     val positionUploader = PositionUploader(busApi, positions)
     val boardingUploader = BoardingUploader(busApi, boardings)
     val scanner = ScanProcessor(QrVerifier(), keys, guard, boardings)
+    val consentVersion = co.appbus.bus.domain.ConsentVersionProvider(
+        fetch = { api.policyVersions().busLocationConsentVersion },
+        fallback = BuildConfig.BUS_LOCATION_CONSENT_VERSION,
+    )
 
     /** Descarga las claves públicas del QR y mide el desfase con el reloj del servidor. */
     suspend fun refreshKeys(): KeyRing {

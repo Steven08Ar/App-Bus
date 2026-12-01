@@ -34,7 +34,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import co.appbus.bus.BuildConfig
 import co.appbus.bus.R
 import co.appbus.bus.appViewModel
 
@@ -104,7 +103,7 @@ fun ConsentScreen(onAccepted: () -> Unit, onSignedOut: () -> Unit) {
             color = MaterialTheme.colorScheme.error)
         Text(stringResource(R.string.consent_body), style = MaterialTheme.typography.bodyMedium)
         Text(
-            stringResource(R.string.consent_version, BuildConfig.BUS_LOCATION_CONSENT_VERSION),
+            stringResource(R.string.consent_version, state.version),
             style = MaterialTheme.typography.bodySmall,
         )
         TextButton(onClick = { showPolicy = true }) { Text(stringResource(R.string.consent_read_policy)) }

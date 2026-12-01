@@ -5,6 +5,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Dirección del backend en debug (se puede cambiar con -Pappbus.api).
+val debugApi = providers.gradleProperty("appbus.api").getOrElse("http://10.0.2.2:3002")
+
 android {
     namespace = "co.appbus.bus"
     compileSdk = 36
@@ -29,8 +32,9 @@ android {
 
     buildTypes {
         debug {
-            // 10.0.2.2 es el equipo anfitrión visto desde el emulador de Android.
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:3002\"")
+            // 10.0.2.2 es el equipo anfitrión visto desde el emulador de Android. En un celular por USB:
+            // ./gradlew assembleDebug -Pappbus.api=http://localhost:3000 junto con adb reverse de ese puerto.
+            buildConfigField("String", "API_BASE_URL", "\"$debugApi\"")
         }
         release {
             isMinifyEnabled = true

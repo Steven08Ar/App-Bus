@@ -112,6 +112,7 @@ export const t = {
   mapZoomIn: "Acercar el mapa",
   mapZoomOut: "Alejar el mapa",
   osmCredit: "© OpenStreetMap contributors",
+  mapCredits: "Créditos del mapa",
   users: "Usuarios",
   adminSections: "Secciones del panel",
   editUser: "Editar usuario",

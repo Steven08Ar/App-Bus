@@ -507,8 +507,7 @@ button.map-pin::after {
   background: #79521c;
   box-shadow: 0 0 0 2px #573707;
 }
-.map-label,
-.map-credit {
+.map-label {
   position: absolute;
   z-index: 1;
   background: var(--surface);
@@ -522,9 +521,42 @@ button.map-pin::after {
   top: 0.7rem;
   left: 0.7rem;
 }
+/* Atribución compacta: solo un botón «i»; al pulsarlo se despliega el crédito de OpenStreetMap. */
 .map-credit {
+  position: absolute;
+  z-index: 1;
   bottom: 0.6rem;
   right: 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+}
+.map-credit.open {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 0.15rem 0.15rem 0.15rem 0.6rem;
+}
+.map-credit a {
+  color: inherit;
+  white-space: nowrap;
+}
+.map-credit-toggle {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: italic 600 0.8rem/1 Georgia, serif;
+  cursor: pointer;
+  opacity: 0.85;
+}
+.map-credit-toggle:hover,
+.map-credit-toggle:focus-visible {
+  opacity: 1;
 }
 .map-failed {
   height: auto;

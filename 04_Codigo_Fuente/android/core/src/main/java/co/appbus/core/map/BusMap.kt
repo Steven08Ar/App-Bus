@@ -2,6 +2,18 @@ package co.appbus.core.map
 
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -55,8 +67,8 @@ private fun neutralStyle(dark: Boolean): String =
 
 /**
  * Mapa MapLibre con rutas, paradas y buses dibujados sobre el estilo indicado.
- * Si [styleUrl] es null o no se puede cargar, usa un fondo neutro. La atribución de OpenStreetMap se muestra
- * siempre, porque las rutas y paradas también derivan de esos datos.
+ * Si [styleUrl] es null o no se puede cargar, usa un fondo neutro. La atribución de OpenStreetMap está
+ * siempre disponible en un botón compacto, porque las rutas y paradas también derivan de esos datos.
  */
 @Composable
 fun BusMap(
@@ -69,6 +81,7 @@ fun BusMap(
     contentDescription: String,
     attribution: String,
     modifier: Modifier = Modifier,
+    attributionLabel: String = "Créditos del mapa",
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -166,15 +179,57 @@ fun BusMap(
 
     Box(modifier.semantics { this.contentDescription = contentDescription }) {
         AndroidView(factory = { mapView })
-        Text(
-            text = attribution,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.Black,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .background(Color.White.copy(alpha = 0.8f))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+        CompactAttribution(attribution, attributionLabel, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+    }
+}
+
+/**
+ * Atribución de OpenStreetMap (obligatoria por la ODbL) en un botón «i» compacto: al tocarlo se despliega
+ * el texto completo y al tocarlo otra vez se recoge. TalkBack anuncia el botón y si está desplegado.
+ */
+@Composable
+private fun CompactAttribution(text: String, label: String, modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier
+            .clip(shape)
+            .background(if (open) Color.White.copy(alpha = 0.92f) else Color.Transparent)
+            .animateContentSize(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (open) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.Black,
+                modifier = Modifier.padding(start = 10.dp, end = 4.dp),
+            )
+        }
+        Box(
+            Modifier
+                .size(48.dp)
+                .toggleable(value = open, role = Role.Switch, onValueChange = { open = it })
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.92f))
+                    .border(1.dp, Color.Black.copy(alpha = 0.15f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "i",
+                    color = Color.Black.copy(alpha = 0.75f),
+                    fontStyle = FontStyle.Italic,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
     }
 }
 

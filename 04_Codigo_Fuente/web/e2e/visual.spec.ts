@@ -50,9 +50,13 @@ for (const [name, viewport] of [
       await expect(stops).toHaveCount(7);
       for (const stop of await stops.all())
         await expect(stop).toHaveCSS("position", "absolute");
+      const credits = page.getByRole("button", { name: "Créditos del mapa" });
+      await expect(credits).toBeVisible();
+      await credits.click();
       await expect(
         page.getByRole("link", { name: "© OpenStreetMap contributors" }),
       ).toBeVisible();
+      await credits.click();
       const overflow = () =>
         page.evaluate(
           () => document.documentElement.scrollWidth > window.innerWidth,

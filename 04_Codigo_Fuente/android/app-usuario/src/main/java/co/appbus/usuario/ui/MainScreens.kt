@@ -99,6 +99,7 @@ fun MapScreen(onOpenStop: (String) -> Unit, modifier: Modifier = Modifier) {
                 onStopClick = onOpenStop,
                 contentDescription = stringResource(R.string.map_description),
                 attribution = stringResource(R.string.map_attribution),
+                attributionLabel = stringResource(R.string.map_credits),
                 modifier = Modifier.fillMaxSize(),
             )
             AssistChip(

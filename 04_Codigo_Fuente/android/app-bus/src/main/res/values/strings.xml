@@ -45,6 +45,8 @@
     <string name="trip_end">Terminar viaje</string>
     <string name="trip_end_title">¿Terminar el viaje?</string>
     <string name="trip_end_body">Se dejará de enviar la ubicación del bus. Los abordajes pendientes se seguirán sincronizando.</string>
+    <string name="trip_next_stop">Próxima parada: %1$s</string>
+    <string name="trip_leg">Tramo: %1$s → %2$s</string>
     <string name="trip_closed_remotely">El viaje se cerró desde la administración. Se dejó de enviar la ubicación.</string>
     <string name="tracking_running">Enviando la ubicación del bus.</string>
     <string name="tracking_offline">Sin señal: la ubicación se guarda y se enviará al reconectar.</string>

@@ -47,6 +47,8 @@ data class TrackingStatus(
     val pendingPositions: Int = 0,
     val offline: Boolean = false,
     val tripClosedRemotely: Boolean = false,
+    /** Última posición válida del GPS, solo en memoria, para mostrar al conductor su tramo. */
+    val lastPosition: co.appbus.core.api.LatLng? = null,
 )
 
 /**
@@ -134,6 +136,7 @@ class TripTrackingService : Service() {
             recordedAtLocalMs = location.time,
             clockOffsetMs = clockOffsetMs,
         ) ?: return
+        _status.value = _status.value.copy(lastPosition = co.appbus.core.api.LatLng(point.lat, point.lng))
         scope.launch { container.positions.add(QueuedPosition(current.tripId, point)) }
     }
 
@@ -181,7 +184,7 @@ class TripTrackingService : Service() {
         locationManager?.removeUpdates(listener)
         locationManager = null
         syncJob?.cancel()
-        _status.value = _status.value.copy(running = false)
+        _status.value = _status.value.copy(running = false, lastPosition = null)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

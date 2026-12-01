@@ -54,6 +54,9 @@
         <item quantity="other">%1$d buses en servicio</item>
     </plurals>
     <string name="map_bus_stale">%1$s · posición desactualizada</string>
+    <string name="map_bus_next_stop">%1$s · próxima parada: %2$s</string>
+    <string name="map_follow_bus">Seguir %1$s</string>
+    <string name="map_following">Siguiendo %1$s</string>
     <string name="map_stops_hint">Toca una parada en el mapa o en la lista para ver cuándo llega el bus.</string>
 
     <!-- Parada -->

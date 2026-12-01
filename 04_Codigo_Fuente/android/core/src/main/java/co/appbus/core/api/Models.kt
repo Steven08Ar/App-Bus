@@ -106,6 +106,9 @@ data class RouteStop(
     val addressHint: String? = null,
     val location: LatLng,
     val estimatedOffsetSeconds: Int? = null,
+    /** Fracción 0..1 de la parada a lo largo del trazado (si el backend la envía). */
+    val progress: Double? = null,
+    val distanceFromStartMeters: Double? = null,
 )
 
 @Serializable
@@ -116,6 +119,8 @@ data class RouteDetail(
     val colorHex: String? = null,
     val geometry: LineStringGeometry,
     val stops: List<RouteStop> = emptyList(),
+    /** "ROUTED" si el trazado sigue las calles, "MANUAL" si no. */
+    val geometrySource: String? = null,
 )
 
 @Serializable
@@ -144,6 +149,9 @@ data class LiveBus(
     val offRoute: Boolean = false,
     val stale: Boolean = false,
     val lastPositionAt: String,
+    val routeProgress: Double? = null,
+    val previousStopId: String? = null,
+    val nextStopId: String? = null,
 )
 
 @Serializable
@@ -165,6 +173,15 @@ data class EtaArrival(
 
 @Serializable
 data class StopEtaResponse(val serverTime: String, val stop: Stop, val arrivals: List<EtaArrival>)
+
+// ---------------------------------------------------------------- privacidad
+
+/** Respuesta de `GET /privacy/policy-version` (público, sin sesión). */
+@Serializable
+data class PolicyVersions(
+    val currentPrivacyPolicyVersion: String,
+    val busLocationConsentVersion: String? = null,
+)
 
 // ---------------------------------------------------------------- QR
 

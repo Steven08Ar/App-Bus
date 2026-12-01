@@ -32,6 +32,9 @@ data class BusPositionUpdate(
     val headingDeg: Double? = null,
     val offRoute: Boolean = false,
     val lastPositionAt: String,
+    val routeProgress: Double? = null,
+    val previousStopId: String? = null,
+    val nextStopId: String? = null,
 )
 
 sealed interface LiveEvent {

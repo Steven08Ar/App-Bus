@@ -65,17 +65,27 @@ class LoginViewModel(private val c: ConductorContainer) : ViewModel() {
 
 // ===================================================================== consentimiento
 
-data class ConsentState(val busy: Boolean = false, val error: UiError? = null, val accepted: Boolean = false, val signedOut: Boolean = false)
+data class ConsentState(
+    val busy: Boolean = false,
+    val error: UiError? = null,
+    val accepted: Boolean = false,
+    val signedOut: Boolean = false,
+    val version: String = BuildConfig.BUS_LOCATION_CONSENT_VERSION,
+)
 
 class ConsentViewModel(private val c: ConductorContainer) : ViewModel() {
     private val _state = MutableStateFlow(ConsentState())
     val state: StateFlow<ConsentState> = _state.asStateFlow()
 
+    init {
+        viewModelScope.launch { _state.update { it.copy(version = c.consentVersion.busLocation()) } }
+    }
+
     fun accept() {
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                c.busApi.acceptConsent(ConsentRules.BUS_LOCATION, BuildConfig.BUS_LOCATION_CONSENT_VERSION)
+                c.busApi.acceptConsent(ConsentRules.BUS_LOCATION, c.consentVersion.busLocation())
                 _state.update { it.copy(busy = false, accepted = true) }
             } catch (e: Exception) {
                 _state.update { it.copy(busy = false, error = e.toUiError()) }
@@ -111,6 +121,8 @@ data class TripState(
     val error: UiError? = null,
     val needsConsent: Boolean = false,
     val signedOut: Boolean = false,
+    /** Trazado de la ruta del viaje, para calcular el tramo actual. */
+    val route: co.appbus.bus.domain.DriverRoute? = null,
 ) {
     val canStart get() = trip == null && selectedBusId != null && selectedRouteId != null && !busy
 }
@@ -137,7 +149,7 @@ class TripViewModel(private val c: ConductorContainer, private val tracking: Tra
                     signOut(UiError.WrongRole)
                     return@launch
                 }
-                if (!ConsentRules.hasBusLocation(c.api.consents().items, BuildConfig.BUS_LOCATION_CONSENT_VERSION)) {
+                if (!ConsentRules.hasBusLocation(c.api.consents().items, c.consentVersion.busLocation())) {
                     _state.update { it.copy(loading = false, needsConsent = true) }
                     return@launch
                 }
@@ -151,6 +163,7 @@ class TripViewModel(private val c: ConductorContainer, private val tracking: Tra
                 }
                 c.currentTrip.write(trip)
                 val keysReady = runCatching { c.refreshKeys() }.isSuccess || c.keys.read() != null
+                val route = trip?.let { runCatching { co.appbus.bus.domain.DriverRoute(c.api.route(it.routeId)) }.getOrNull() }
                 _state.update {
                     it.copy(
                         loading = false,
@@ -162,6 +175,7 @@ class TripViewModel(private val c: ConductorContainer, private val tracking: Tra
                             ?: response.availableBuses.singleOrNull()?.id,
                         selectedRouteId = it.selectedRouteId?.takeIf { id -> response.availableRoutes.any { r -> r.id == id } },
                         keysReady = keysReady,
+                        route = route,
                     )
                 }
                 syncBoardings()
@@ -204,7 +218,8 @@ class TripViewModel(private val c: ConductorContainer, private val tracking: Tra
                 c.currentTrip.write(trip)
                 if (c.keys.read() == null) runCatching { c.refreshKeys() }
                 tracking.start()
-                _state.update { it.copy(busy = false, trip = trip, keysReady = c.keys.read() != null) }
+                val route = runCatching { co.appbus.bus.domain.DriverRoute(c.api.route(routeId)) }.getOrNull()
+                _state.update { it.copy(busy = false, trip = trip, keysReady = c.keys.read() != null, route = route) }
             } catch (e: ApiException) {
                 _state.update { it.copy(busy = false, error = e.toUiError()) }
                 if (e.isConflict) load()
@@ -240,7 +255,7 @@ class TripViewModel(private val c: ConductorContainer, private val tracking: Tra
             tracking.stop()
             c.positions.removeIf { it.tripId == trip.tripId }
             c.currentTrip.write(null)
-            _state.update { it.copy(busy = false, trip = null, selectedRouteId = null) }
+            _state.update { it.copy(busy = false, trip = null, selectedRouteId = null, route = null) }
             load()
         }
     }

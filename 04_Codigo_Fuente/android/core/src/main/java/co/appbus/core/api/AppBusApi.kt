@@ -31,6 +31,10 @@ class AppBusApi(val client: ApiClient) {
         }
     }
 
+    /** Versiones vigentes de la política y del consentimiento de ubicación del bus (público). */
+    suspend fun policyVersions(): PolicyVersions =
+        client.get("/api/v1/privacy/policy-version", PolicyVersions.serializer(), auth = false)
+
     suspend fun me(): UserProfile = client.get("/api/v1/me", UserProfile.serializer())
 
     suspend fun updateMe(request: UpdateMeRequest): UserProfile =

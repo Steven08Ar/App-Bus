@@ -145,6 +145,21 @@ fun TripScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
+                    // Tramo actual según el GPS: de la parada anterior a la siguiente.
+                    val leg = tracking.lastPosition?.let { p -> state.route?.legAt(p) }
+                    leg?.next?.let { next ->
+                        Text(
+                            stringResource(R.string.trip_next_stop, next.name),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    if (leg?.previous != null && leg.next != null) {
+                        Text(
+                            stringResource(R.string.trip_leg, leg.previous!!.name, leg.next!!.name),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     if (tracking.pendingPositions > 0) {
                         Text(
                             pluralStringResource(R.plurals.pending_positions, tracking.pendingPositions, tracking.pendingPositions),

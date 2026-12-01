@@ -61,10 +61,12 @@ export class AuthService {
     private readonly wsSessionRegistry: WsSessionRegistry,
   ) {}
 
+  getPrivacyPolicyVersion(): string {
+    return this.configService.getOrThrow<string>('PRIVACY_POLICY_VERSION');
+  }
+
   async register(dto: RegisterDto): Promise<AuthSessionResult> {
-    const currentPolicyVersion = this.configService.getOrThrow<string>(
-      'PRIVACY_POLICY_VERSION',
-    );
+    const currentPolicyVersion = this.getPrivacyPolicyVersion();
     if (dto.acceptedPrivacyVersion.trim() !== currentPolicyVersion) {
       throw new BadRequestException(
         'Debes aceptar la versión vigente de la política de privacidad',
@@ -449,9 +451,7 @@ export class AuthService {
   ): Promise<UserConsentItem> {
     const version = dto.version.trim();
     if (dto.consentType === 'PRIVACY_POLICY') {
-      const currentPolicyVersion = this.configService.getOrThrow<string>(
-        'PRIVACY_POLICY_VERSION',
-      );
+      const currentPolicyVersion = this.getPrivacyPolicyVersion();
       if (version !== currentPolicyVersion) {
         throw new BadRequestException(
           'La versión de la política de privacidad no coincide con la vigente',

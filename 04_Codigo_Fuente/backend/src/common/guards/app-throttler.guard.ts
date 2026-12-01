@@ -11,7 +11,10 @@ import {
 } from '@nestjs/throttler';
 
 export type RateLimitConfigKey =
-  'THROTTLE_LOGIN_LIMIT' | 'THROTTLE_REGISTER_LIMIT' | 'THROTTLE_REFRESH_LIMIT';
+  | 'THROTTLE_LOGIN_LIMIT'
+  | 'THROTTLE_REGISTER_LIMIT'
+  | 'THROTTLE_REFRESH_LIMIT'
+  | 'THROTTLE_POLICY_VERSION_LIMIT';
 
 export interface EndpointRateLimitMeta {
   limitKey: RateLimitConfigKey;

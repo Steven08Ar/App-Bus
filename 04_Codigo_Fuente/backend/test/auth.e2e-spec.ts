@@ -155,6 +155,24 @@ describe('Autenticación, consentimientos, roles y WebSocket (e2e)', () => {
     }
   });
 
+  it('informa la versión pública sin sesión y limita las consultas por IP', async () => {
+    const client = request(app.getHttpServer());
+    const path = '/api/v1/privacy/policy-version';
+    const limit = app
+      .get(ConfigService)
+      .getOrThrow<number>('THROTTLE_POLICY_VERSION_LIMIT');
+    const first = await client
+      .get(path)
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    expect(first.body).toEqual({ currentPrivacyPolicyVersion: privacyVersion });
+    for (let index = 1; index < limit; index++) {
+      await client.get(path).expect(200);
+    }
+    await client.get(path).expect(429);
+    await client.get('/api/v1/me/consents').expect(401);
+  });
+
   it('exige acceptedPrivacyVersion vigente, registra consentimiento y expone /me/consents', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
@@ -213,6 +231,7 @@ describe('Autenticación, consentimientos, roles y WebSocket (e2e)', () => {
       .set('Authorization', `Bearer ${body.accessToken}`)
       .expect(200);
     expect(consentsRes.body).toMatchObject({
+      currentPrivacyPolicyVersion: privacyVersion,
       items: [
         {
           consentType: 'PRIVACY_POLICY',

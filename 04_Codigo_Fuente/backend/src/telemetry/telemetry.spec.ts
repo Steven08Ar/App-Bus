@@ -211,7 +211,8 @@ describe('TelemetryService (Unit Tests)', () => {
         recordedAt: new Date().toISOString(),
       });
 
-      expect(res.id).toBe('point-uuid-1');
+      expect(res.accepted).toBe(true);
+      expect(res.duplicate).toBe(true);
       expect(insertMock).not.toHaveBeenCalled();
       expect(publishMock).not.toHaveBeenCalled();
     });

@@ -36,7 +36,9 @@ function waitForFrame(socket: WebSocket, type: string): Promise<Frame> {
     function onMessage(raw: WebSocket.RawData) {
       const text = Array.isArray(raw)
         ? Buffer.concat(raw).toString()
-        : Buffer.from(raw).toString();
+        : raw instanceof ArrayBuffer
+          ? Buffer.from(new Uint8Array(raw)).toString()
+          : raw.toString();
       const frame = JSON.parse(text) as Frame;
       if (frame.type !== type) return;
       clearTimeout(timeout);

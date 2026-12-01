@@ -61,6 +61,10 @@ export const t = {
   accessIntro: "Consulta las rutas, encuentra tu parada y sigue tu bus.",
   acceptPolicyVersion: (version: string) =>
     "Acepto la política de privacidad, versión " + version + ".",
+  policyRequiresAcceptance: (version: string) =>
+    "Tu aceptación no corresponde a la versión vigente de la política (" +
+    version +
+    "). Revisa el documento antes de aceptarla.",
   skipContent: "Saltar al contenido",
   mainNavigation: "Navegación principal",
   signedOut: "Sesión cerrada.",
@@ -79,8 +83,6 @@ export const t = {
   validConsent: "Vigente",
   consentSaved: "Consentimiento registrado.",
   recordConsent: "Registrar aceptación",
-  unavailablePolicy:
-    "La versión vigente de la política aún no está publicada en esta aplicación.",
   personalData: "Mis datos",
   personalDataIntro:
     "Descarga una copia de tus datos personales o solicita eliminar tu cuenta.",
@@ -103,6 +105,8 @@ export const t = {
   scheduledEstimate: "Según el horario",
   offRouteEstimate: "Aproximada · bus fuera de ruta",
   arrivalNow: "Ahora",
+  busesWithPosition: (count: number) =>
+    `${count} ${count === 1 ? "bus" : "buses"} con posición`,
   offRoute: "Fuera de ruta",
   recentPosition: "Ubicación reciente",
   mapZoomIn: "Acercar el mapa",

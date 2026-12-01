@@ -1,11 +1,28 @@
-import { policyVersion } from "./config";
+import { useState } from "react";
+import type { PrivacyPolicyVersion } from "./contracts";
+import { useQuery } from "./hooks";
 import { LegalLinks } from "./Legal";
 import { session } from "./session";
 import { t } from "./text";
-import { ActionFeedback, field, formData, useAction } from "./ui";
+import {
+  ActionFeedback,
+  field,
+  formData,
+  Loading,
+  Notice,
+  useAction,
+} from "./ui";
 
 export default function AuthPage({ registration }: { registration: boolean }) {
   const action = useAction();
+  const [revision, setRevision] = useState(0);
+  const policy = useQuery<PrivacyPolicyVersion>(
+    registration ? "/privacy/policy-version" : null,
+    undefined,
+    revision,
+    false,
+  );
+  const version = policy.data?.currentPrivacyPolicyVersion;
   const title = registration ? t.register : t.login;
   return (
     <main className="auth-layout" id="contenido">
@@ -35,7 +52,7 @@ export default function AuthPage({ registration }: { registration: boolean }) {
               email: field(data, "email"),
               password: field(data, "password"),
             };
-            if (registration && !data.has("accept")) return;
+            if (registration && (!version || !data.has("accept"))) return;
             void action.run(async () => {
               await session.authenticate(
                 registration ? "register" : "login",
@@ -43,7 +60,7 @@ export default function AuthPage({ registration }: { registration: boolean }) {
                   ? {
                       ...credentials,
                       name: field(data, "name").trim(),
-                      acceptedPrivacyVersion: policyVersion,
+                      acceptedPrivacyVersion: version,
                     }
                   : credentials,
               );
@@ -88,14 +105,31 @@ export default function AuthPage({ registration }: { registration: boolean }) {
             <fieldset>
               <legend>{t.policy}</legend>
               <LegalLinks />
-              <label className="check">
-                <input type="checkbox" name="accept" required />
-                {t.acceptPolicyVersion(policyVersion)}
-              </label>
+              {policy.loading && <Loading />}
+              {policy.error && (
+                <>
+                  <Notice error>{policy.error}</Notice>
+                  <button
+                    type="button"
+                    onClick={() => setRevision((value) => value + 1)}
+                  >
+                    {t.retry}
+                  </button>
+                </>
+              )}
+              {version && (
+                <label className="check" key={version}>
+                  <input type="checkbox" name="accept" required />
+                  {t.acceptPolicyVersion(version)}
+                </label>
+              )}
             </fieldset>
           )}
           <ActionFeedback action={action} />
-          <button className="primary" disabled={action.pending}>
+          <button
+            className="primary"
+            disabled={action.pending || (registration && !version)}
+          >
             {action.pending ? t.loading : title}
           </button>
         </form>

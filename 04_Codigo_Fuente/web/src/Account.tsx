@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { Consents, User } from "./contracts";
-import { policyVersion } from "./config";
 import { useQuery } from "./hooks";
 import { LegalLinks } from "./Legal";
 import { session } from "./session";
@@ -162,9 +161,9 @@ export default function Account({
             ) : (
               <p>{t.empty}</p>
             ))}
-          {version &&
-            !accepted &&
-            (version === policyVersion ? (
+          {version && !accepted && (
+            <>
+              <Notice>{t.policyRequiresAcceptance(version)}</Notice>
               <form
                 className="form-stack"
                 onSubmit={(event) => {
@@ -188,9 +187,8 @@ export default function Account({
                   {t.recordConsent}
                 </button>
               </form>
-            ) : (
-              <Notice error>{t.unavailablePolicy}</Notice>
-            ))}
+            </>
+          )}
         </section>
         <section className="surface pane privacy-pane">
           <h2>{t.personalData}</h2>

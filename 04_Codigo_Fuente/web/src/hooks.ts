@@ -1,21 +1,27 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { errorText, type Query } from "./api";
 import type { Page } from "./contracts";
-import { session } from "./session";
+import { publicApi, session } from "./session";
 
 export const useSession = () =>
   useSyncExternalStore(session.subscribe, session.getSnapshot);
 
-export function useQuery<T>(path: string | null, query?: Query, revision = 0) {
+export function useQuery<T>(
+  path: string | null,
+  query?: Query,
+  revision = 0,
+  authenticated = true,
+) {
   const encoded = JSON.stringify(query ?? {});
-  const key = path + encoded + revision;
+  const key = path + encoded + revision + authenticated;
   const [state, set] = useState<{ key: string; data?: T; error?: string }>({
     key: "",
   });
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    session
+    const client = authenticated ? session : publicApi;
+    client
       .request<T>(path, {
         query: JSON.parse(encoded) as Query,
         signal: controller.signal,
@@ -27,7 +33,7 @@ export function useQuery<T>(path: string | null, query?: Query, revision = 0) {
         if (!controller.signal.aborted) set({ key, error: errorText(error) });
       });
     return () => controller.abort();
-  }, [path, encoded, key]);
+  }, [path, encoded, key, authenticated]);
   return state.key === key
     ? { ...state, loading: false }
     : { data: undefined, error: undefined, loading: !!path };

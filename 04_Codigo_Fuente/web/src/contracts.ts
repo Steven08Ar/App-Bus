@@ -90,8 +90,10 @@ export type Consent = {
   acceptedAt: string;
   revokedAt: string | null;
 };
-export type Consents = {
+export type PrivacyPolicyVersion = {
   currentPrivacyPolicyVersion: string;
+};
+export type Consents = PrivacyPolicyVersion & {
   items: Consent[];
 };
 export type Bus = {

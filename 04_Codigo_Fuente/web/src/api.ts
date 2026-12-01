@@ -23,7 +23,7 @@ export type RequestOptions = {
 export class ApiClient {
   constructor(
     private readonly origin: string,
-    private readonly fetcher: typeof fetch = fetch,
+    private readonly fetcher: typeof fetch = (...args) => fetch(...args),
   ) {}
 
   async request<T>(

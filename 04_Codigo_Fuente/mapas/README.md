@@ -90,6 +90,21 @@ El servidor reescribe dinámicamente la URL base dentro de los JSON de estilo se
 
 ---
 
+## 4.1 Estilo del mapa (claro y oscuro)
+Los estilos `estilos/claro.json` y `estilos/oscuro.json` se generan con `npm run estilos`
+(`scripts/generar-estilos.mjs`), desde una sola lista de capas con una paleta por tema. No se editan a mano.
+
+- **Diseño minimalista:**
+  - fondo neutro y calles sin bordes (solo las vías principales llevan un borde sutil al acercarse);
+  - agua y parques tenues;
+  - edificios desde el zoom 15;
+  - sin límites administrativos ni puntos de interés.
+- **Pocos nombres:** la ciudad en la vista general, y avenidas y barrios desde el zoom 14. Así destacan las rutas, las
+  paradas y los buses que dibujan la web y las apps encima.
+- **Lo que se conserva del estilo anterior:** fuentes, tipografías, sprites y la atribución
+  `© OpenStreetMap contributors`, que es obligatoria (ODbL) y no se puede quitar.
+- **Para cambiar colores:** se editan las paletas del script y se ejecuta de nuevo `npm run estilos`.
+
 ## 5. Compatibilidad de PMTiles en Web, Android e iOS
 
 - **Web (`maplibre-gl` `6.20.0`):** No interpreta `pmtiles://` de forma aislada sin el protocolo JS; se registra `Protocol` de la librería oficial `pmtiles` (`4.5.0`) mediante `maplibregl.addProtocol('pmtiles', protocol.tile)` y consume `/amb.pmtiles` mediante peticiones HTTP `Range` (`206 Partial Content`).

@@ -25,5 +25,11 @@ Todavía no hay versiones publicadas. Lo construido hasta ahora:
 ### Documentación
 - Arquitectura, contrato del API, modelo de datos, modelo de amenazas, requerimientos con trazabilidad, plan de pruebas, manual técnico y borradores legales con sus pendientes (`08_Legal/PENDIENTES_LEGALES.md`).
 
-### En desarrollo
-- Pruebas unitarias de flota, viajes y llegada estimada, y prueba de carga con 500 usuarios.
+### Calidad
+- 157 pruebas unitarias y 37 de punta a punta contra PostgreSQL + PostGIS real.
+- Prueba de carga (`06_Pruebas_QA/INFORME_RENDIMIENTO.md`): 500 clientes WebSocket simultáneos sin conexiones fallidas y latencia p99 de 37 ms.
+- Revisión de seguridad completa y 0 vulnerabilidades conocidas en las dependencias de producción.
+
+### Pendiente antes de publicar
+- Decisiones legales y de privacidad (`08_Legal/PENDIENTES_LEGALES.md`).
+- Alojamiento y configuración del proxy inverso (no registrar el query string de `/api/v1/stops`).

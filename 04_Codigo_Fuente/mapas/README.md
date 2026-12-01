@@ -94,16 +94,19 @@ El servidor reescribe dinámicamente la URL base dentro de los JSON de estilo se
 Los estilos `estilos/claro.json` y `estilos/oscuro.json` se generan con `npm run estilos`
 (`scripts/generar-estilos.mjs`), desde una sola lista de capas con una paleta por tema. No se editan a mano.
 
-- **Diseño tipo mapa de navegación:**
-  - fondo gris claro;
-  - calles blancas con borde gris azulado y autopistas en azul pizarra;
-  - parques y vegetación en verde, zonas comerciales en beige y agua en azul;
+- **Claro:**
+  - fondo crema cálido y calles blancas con borde suave;
+  - autopistas en gris medio;
+  - parques en verde, zonas comerciales en beige y agua celeste.
+- **Oscuro:**
+  - fondo azul pizarra y calles en azul grisáceo claro;
+  - parques en verde azulado y agua en azul profundo.
+- **En los dos temas:**
   - edificios desde el zoom 15;
   - sin límites administrativos.
-
-  El modo oscuro usa los mismos tonos, oscurecidos.
-- **Nombres:** la ciudad en la vista general; avenidas desde el zoom 13; calles, barrios, universidades, hospitales y
-  parques desde el 14 o 15. Así destacan las rutas, las paradas y los buses que dibujan la web y las apps encima.
+- **Nombres en mayúsculas espaciadas:** la ciudad en la vista general; barrios desde el zoom 13; avenidas desde el 13
+  y calles desde el 14,5; universidades, hospitales y parques desde el 15. Así destacan las rutas, las paradas y los
+  buses que dibujan la web y las apps encima.
 - **Lo que se conserva del estilo anterior:** fuentes, tipografías, sprites y la atribución
   `© OpenStreetMap contributors`, que es obligatoria (ODbL) y no se puede quitar.
 - **Para cambiar colores:** se editan las paletas del script y se ejecuta de nuevo `npm run estilos`.

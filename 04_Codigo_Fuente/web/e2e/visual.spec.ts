@@ -46,6 +46,10 @@ for (const [name, viewport] of [
         .toBe(true);
       await expect(page.locator(".vehicle-list li").first()).toBeVisible();
       await expect(page.locator(".map-canvas canvas")).toBeVisible();
+      const stops = page.locator(".map-canvas .map-pin.stop");
+      await expect(stops).toHaveCount(7);
+      for (const stop of await stops.all())
+        await expect(stop).toHaveCSS("position", "absolute");
       await expect(
         page.getByRole("link", { name: "© OpenStreetMap contributors" }),
       ).toBeVisible();

@@ -223,6 +223,7 @@ export default function TransportMap({
       let pin = pins.get(id);
       if (!pin) {
         const node = document.createElement(onClick ? "button" : "span");
+        node.classList.add("map-pin");
         if (node instanceof HTMLButtonElement) {
           node.type = "button";
           node.addEventListener("click", (event) => {
@@ -238,7 +239,9 @@ export default function TransportMap({
       }
       const { node, marker } = pin;
       pin.onClick = onClick;
-      node.className = "map-pin " + kind + (selected ? " selected" : "");
+      node.classList.remove("stop", "bus", "stale", "vertex");
+      node.classList.add(kind);
+      node.classList.toggle("selected", !!selected);
       node.title = title;
       node.setAttribute("aria-label", title);
       if (kind === "bus" || kind === "stale") node.textContent = "▰";
